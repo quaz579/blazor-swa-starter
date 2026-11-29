@@ -23,6 +23,8 @@ skipped rather than failed. Start a standalone Azurite first
 (`npx azurite@^3.37.0 --location <dir> --blobPort 10000 --queuePort 10001 --tablePort 10002`) to
 have that tier actually execute.
 
+Run `node --test scripts/demo-item-cleanup.test.mjs` for the scheduled demo cleanup script tests; see [`DEPLOY.md`](DEPLOY.md#demo-item-cleanup) for its public API and repository variables.
+
 Each `BlobJsonStoreAzuriteTests` instance uses a unique `test-<guid>` blob-path prefix and
 cleans up only the keys it created in `DisposeAsync`, so tests never collide and a bare
 `dotnet test` never needs Azurite up at all — it just skips that tier. CI also runs the .NET

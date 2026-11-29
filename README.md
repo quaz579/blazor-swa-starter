@@ -1,12 +1,13 @@
 # blazor-swa-starter
 
 Blazor WebAssembly PWA + an Azure Functions isolated-worker managed API, deployed to Azure
-Static Web Apps (Free tier), with a separate timer-only Function App for demo item cleanup.
-Terraform provisions the Azure resources. .NET version comes from
+Static Web Apps (Free tier) and provisioned end-to-end by Terraform. .NET version comes from
 [`global.json`](global.json).
 
-The demo's Items sample keeps `POST` and `DELETE` `/api/items` anonymous. The optional POC auth
-scaffold remains off unless explicitly enabled; the cleanup settings affect deletion only.
+The deployed demo gates writes (`POST`/`DELETE` on the Items sample's `/api/items`, removed from generated products) behind a logged-in user via
+route rules in `staticwebapp.config.json`, with no application code involved — see
+[`DEPLOY.md`](DEPLOY.md#write-auth). Removing those two route rules is the first step to
+opening the API up for your own use.
 
 ## Run it locally
 
@@ -32,11 +33,10 @@ terraform init && terraform apply
 git push -u origin main
 ```
 
-Terraform provisions the Static Web App, storage account, Application Insights, and cleanup
-Function App, and writes the Static Web Apps deployment token to the GitHub repo as an Actions
-secret. CI builds and deploys on every push to `main`; a separate OIDC workflow deploys the
-timer function. Full sequence, the ordering wrinkle if you push before `apply`, and teardown:
-[`DEPLOY.md`](DEPLOY.md).
+Terraform provisions the Static Web App, storage account, and Application Insights, and writes
+the deployment token to the GitHub repo as an Actions secret — CI then builds and deploys on
+every push to `main`. Full sequence, the ordering wrinkle if you push before `apply`, and
+teardown: [`DEPLOY.md`](DEPLOY.md).
 
 ## Tests
 

@@ -142,32 +142,22 @@ at the design's small-preview workload; no data migration is needed.
 
 ## Write auth
 
-The demo's Items sample keeps `POST` and `DELETE` `/api/items` anonymous. The Static Web App
-configuration leaves these routes available to the API, and Terraform does not set
-`POC_AUTH_ENABLED`. The optional POC auth scaffold remains disabled unless explicitly enabled.
-The item-cleanup settings only control scheduled deletion and do not change write access.
+The Items sample's write gate is the API's opt-in POC auth scaffold. When enabled, `POST` and
+`DELETE` `/api/items` require a POC session; anonymous writes receive 401 and the page keeps the
+item list visible with a plain sign-in message. The Static Web App config leaves these routes
+available to the API. POC auth remains disabled by default, so the starter's local sample writes
+remain anonymous unless the opt-in setup is run.
 
 ## Demo item cleanup
 
-Azure Static Web Apps managed functions support HTTP triggers only. The scheduled cleanup therefore
-runs in a separate timer-only Azure Function App provisioned by Terraform, and shares the demo's
-production `app-data` Blob JSON store. It uses `Item.CreatedAt` and removes items whose timestamp is
-strictly earlier than the retention cutoff. [Static Web Apps API trigger support](https://learn.microsoft.com/en-us/azure/static-web-apps/apis-functions)
+The daily `Demo item cleanup` workflow removes items older than 14 days through the demo's public
+anonymous API. It runs only in `quaz579/blazor-swa-starter`, skips items with a missing or invalid
+`CreatedAt`, and stops working if POC auth is enabled on the demo. Manual runs can choose a
+retention period and enable dry-run mode.
 
-The Function App reads these server-side settings:
-
-| Setting | Default | Description |
-|---|---|---|
-| `ITEM_CLEANUP_ENABLED` | `true` | Enables scheduled deletion. Setting this to `false` leaves items untouched and does not change API write access. |
-| `ITEM_CLEANUP_RETENTION_DAYS` | `14` | Deletes items older than this number of days. |
-| `ITEM_CLEANUP_SCHEDULE` | `0 0 0 * * *` | Six-field Azure Functions NCRONTAB schedule, evaluated in UTC; the default runs daily at midnight. |
-
-Terraform exposes the same values as `item_cleanup_enabled`, `item_cleanup_retention_days`, and
-`item_cleanup_schedule`. The committed local sample is
-[`src/App.Cleanup/local.settings.json`](src/App.Cleanup/local.settings.json). Run `func start` from
-`src/App.Cleanup` to start the timer host against Azurite. On `main`,
-`.github/workflows/item-cleanup-deploy.yml` publishes the timer app using the existing Azure OIDC
-identity; no deployment secret is required.
+Set repository variable `DEMO_SITE_URL` to the demo's HTTPS URL without a trailing slash with
+`gh variable set DEMO_SITE_URL --repo quaz579/blazor-swa-starter --body 'https://<hostname>'`.
+Optional `DEMO_ITEM_RETENTION_DAYS` sets the scheduled retention period; it defaults to 14 days.
 
 ## Infrastructure CI
 

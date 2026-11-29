@@ -21,7 +21,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\App.Core\App.Core.csproj" />
-    <ProjectReference Include="..\App.Storage\App.Storage.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -7,8 +7,7 @@ looks stale, fix it here rather than writing a second doc that disagrees with it
 ## What this is
 
 A Blazor WebAssembly PWA + an Azure Functions **isolated-worker** managed API, deployed to
-**Azure Static Web Apps (Free tier)**, with a separate timer-only Function App for scheduled
-demo cleanup; Terraform provisions the Azure resources. The domain is
+**Azure Static Web Apps (Free tier)**, provisioned end-to-end by Terraform. The domain is
 deliberately generic (the `Item` sample, a JSON blob per item) so the shape generalizes to a real feature.
 The starter's Items sample is removed from generated products; don't recreate it, and delete sample code or tests your product doesn't need. Use any sample as a pattern, not as code to keep.
 It exists so an agent can clone it and stand up a deployed app unattended — see `DEPLOY.md`.
@@ -16,16 +15,14 @@ It exists so an agent can clone it and stand up a deployed app unattended — se
 ## Dependency graph — one direction only
 
 ```
-App.Core  ◄──  App.Storage  ◄──  App.Api
 App.Core  ◄──  App.Api
-App.Core  ◄──  App.Storage  ◄──  App.Cleanup
-App.Core  ◄──  App.Cleanup
 App.Core  ◄──  App.Web
 ```
 
-`App.Core` (models + storage/security interfaces) has zero `ProjectReference`s. `App.Storage`
-references `App.Core`; `App.Api` and `App.Cleanup` each reference `App.Core` and `App.Storage`,
-while `App.Web` references `App.Core`. `App.Tests` may reference all application projects.
+`App.Core` (models + storage/security interfaces) has zero `ProjectReference`s — it never references
+`App.Api` or `App.Web`. Verify this yourself by reading `src/App.Core/App.Core.csproj` rather
+than assuming it's still true after a change. `App.Api` and `App.Web` each reference `App.Core`
+only; `App.Tests` is the one project allowed to reference all three.
 
 ## Storage contract
 
@@ -39,8 +36,6 @@ while `App.Web` references `App.Core`. `App.Tests` may reference all application
 - `GetAsync` returns null for a missing item or backing container; otherwise it returns the
   decoded value. `PutAsync` overwrites an existing value. `DeleteAsync` returns true when it
   deletes an item and false when that item is absent.
-- `DeleteOlderThanAsync(cutoffUtc, createdAtSelector)` deletes only records whose selected
-  timestamp is strictly earlier than the cutoff and returns the number deleted.
 - Invalid keys and prohibited prefix characters throw `ArgumentException` before storage
   interaction. Cancellation and operational or JSON serialization/deserialization failures
   propagate to callers; they are not converted into missing-item results.
@@ -86,8 +81,8 @@ roles may touch a subscription or a repo secret, not missing tools — both are 
 
 | Command | What it does |
 |---|---|
-| `dotnet restore BlazorSwaStarter.sln` | Restore NuGet packages for all six projects |
-| `dotnet build BlazorSwaStarter.sln -c Release --no-restore` | Build Core, Storage, Api, Cleanup, Web, Tests |
+| `dotnet restore BlazorSwaStarter.sln` | Restore NuGet packages for all four projects |
+| `dotnet build BlazorSwaStarter.sln -c Release --no-restore` | Build Core, Api, Web, Tests |
 | `dotnet test BlazorSwaStarter.sln -c Release --no-build` | Run the xunit/bUnit suite (Azurite-backed tests skip cleanly if Azurite isn't up) |
 | `./scripts/start-local.sh` ... `./scripts/stop-local.sh` | Bring up Azurite + Functions host + Blazor dev server + SWA CLI proxy for interactive dev; tear down only what it started |
 | `./scripts/start-e2e.sh` ... `(cd tests && npm test)` ... `./scripts/stop-e2e.sh` | Same stack, E2E app-settings, then the full Playwright suite |
@@ -230,11 +225,9 @@ Match this convention for new tests; don't invent a different shape.
 ```
 blazor-swa-starter/
 ├── src/App.Core/               domain models + storage/security interfaces — no Azure SDK, no ProjectReferences
-├── src/App.Storage/            shared BlobJsonStore<T> implementation and ResetGate
-├── src/App.Api/                Azure Functions isolated-worker managed API and storage registration
-├── src/App.Cleanup/            timer-only Azure Functions app for demo item cleanup
+├── src/App.Api/                Azure Functions isolated-worker app; BlobJsonStore<T> impl; the managed API
 ├── src/App.Web/                Blazor WebAssembly PWA
-├── src/App.Tests/               xunit + bUnit + NSubstitute + AwesomeAssertions, mirroring app projects
+├── src/App.Tests/               xunit + bUnit + NSubstitute + AwesomeAssertions, mirroring Core/Api/Web
 ├── tests/                      Playwright E2E: playwright.config.ts, pages/, specs/, helpers/ (incl. the Azurite fixture seeder)
 ├── scripts/                    ports.env plus start/stop for the local and e2e stacks, validate-environment.sh, enable-poc-auth.mjs
 ├── infrastructure/terraform/    provisions every Azure resource and writes the GitHub Actions deploy-token secret

@@ -1,0 +1,58 @@
+name: Demo item cleanup
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+    inputs:
+      retention_days:
+        description: Retention in days
+        required: false
+        default: '14'
+        type: string
+      dry_run:
+        description: Log stale items without deleting them
+        required: false
+        default: false
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: demo-item-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    if: github.repository == 'quaz579/blazor-swa-starter'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+
+      - name: Test cleanup script
+        run: node --test scripts/demo-item-cleanup.test.mjs
+
+      - name: Require demo site URL
+        env:
+          DEMO_SITE_URL: ${{ vars.DEMO_SITE_URL }}
+        run: |
+          if [ -z "$DEMO_SITE_URL" ]; then
+            echo "::error::Repository variable DEMO_SITE_URL must contain the demo site's HTTPS URL."
+            exit 1
+          fi
+
+      - name: Clean up stale demo items
+        env:
+          DEMO_SITE_URL: ${{ vars.DEMO_SITE_URL }}
+          RETENTION_DAYS: ${{ inputs.retention_days || vars.DEMO_ITEM_RETENTION_DAYS || '14' }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: node scripts/demo-item-cleanup.mjs

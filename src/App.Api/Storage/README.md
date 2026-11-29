@@ -1,8 +1,6 @@
 # Versioned JSON blob store
 
 Use `IVersionedBlobJsonStore<T>` when concurrent writers must not silently overwrite each other.
-The shared `BlobJsonStore<T>` implementation lives in `src/App.Storage`; this API project provides
-the registration and storage-identity configuration used by its HTTP functions.
 The store uses Azure Blob Storage ETags as opaque tokens and keeps the existing camelCase JSON
 serialization, storage resolver, prefix, and reset write gate.
 

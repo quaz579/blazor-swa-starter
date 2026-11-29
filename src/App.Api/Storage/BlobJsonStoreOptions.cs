@@ -1,4 +1,4 @@
-namespace App.Storage;
+namespace App.Api.Storage;
 
 /// <summary>
 /// Maps a logical collection of <typeparamref name="T"/> onto blob paths within the shared
