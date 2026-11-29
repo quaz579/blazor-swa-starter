@@ -232,7 +232,7 @@ public sealed class ItemsPageTests : TestContext
     }
 
     [Fact]
-    public async Task Items_TransportFailureOnCreate_ShowsInlineError()
+    public async Task Items_TransportFailureOnCreate_ShowsActionError()
     {
         RegisterApiClient((req, _) => req.Method == HttpMethod.Post
             ? throw new HttpRequestException("connection reset")
@@ -243,6 +243,44 @@ public sealed class ItemsPageTests : TestContext
 
         await cut.Find("[data-testid='item-add-button']").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
 
-        cut.Find("[data-testid='items-error']").TextContent.Should().Contain("Could not reach the API");
+        cut.Find("[data-testid='items-action-error']").TextContent.Should().Contain("Could not reach the API");
+        cut.FindAll("[data-testid='items-error']").Should().BeEmpty();
+        cut.FindAll("[data-testid='items-empty']").Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task Items_CreateUnauthorized_KeepsListAndPromptsSignIn(HttpStatusCode statusCode)
+    {
+        var items = new List<Item> { new() { Id = "1", Name = "Existing", CreatedAt = DateTimeOffset.Parse("2026-01-01T12:00:00Z") } };
+        RegisterApiClient((req, _) => Task.FromResult(req.Method == HttpMethod.Post
+            ? FakeApiResponses.Error(statusCode, "unauthorized")
+            : FakeApiResponses.Ok(items)));
+        var cut = RenderComponent<Items>();
+        cut.Find("[data-testid='item-name-input']").Input("Widget");
+
+        await cut.Find("[data-testid='item-add-button']").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+
+        cut.Find("[data-testid='items-action-error']").TextContent.Should().Be("Sign in to make changes.");
+        cut.FindAll("[data-testid='items-error']").Should().BeEmpty();
+        cut.FindAll("[data-testid='item-row']").Should().ContainSingle();
+        cut.FindAll("a").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Items_DeleteServerError_ShowsActionErrorAndKeepsList()
+    {
+        var items = new List<Item> { new() { Id = "1", Name = "Existing", CreatedAt = DateTimeOffset.Parse("2026-01-01T12:00:00Z") } };
+        RegisterApiClient((req, _) => Task.FromResult(req.Method == HttpMethod.Delete
+            ? FakeApiResponses.Error(HttpStatusCode.InternalServerError, "boom")
+            : FakeApiResponses.Ok(items)));
+        var cut = RenderComponent<Items>();
+
+        await cut.Find("[data-testid='item-delete-button']").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+
+        cut.Find("[data-testid='items-action-error']").TextContent.Should().Contain("500");
+        cut.FindAll("[data-testid='items-error']").Should().BeEmpty();
+        cut.FindAll("[data-testid='item-row']").Should().ContainSingle();
     }
 }

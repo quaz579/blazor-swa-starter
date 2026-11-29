@@ -49,6 +49,10 @@
         <label for="item-description-input">Description</label>
         <input id="item-description-input" data-testid="item-description-input" class="form-control" value="@_description" @oninput="OnDescriptionInput" />
     </div>
+    @if (_actionErrorMessage is not null)
+    {
+        <p data-testid="items-action-error" class="text-danger">@_actionErrorMessage</p>
+    }
     @if (_validationError is not null)
     {
         <p data-testid="item-validation-error" class="text-danger">@_validationError</p>
@@ -64,6 +68,7 @@
     private string _name = string.Empty;
     private string? _description;
     private string? _validationError;
+    private string? _actionErrorMessage;
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
@@ -104,38 +109,46 @@
             return;
         }
 
+        _actionErrorMessage = null;
         try
         {
             await Api.CreateItemAsync(new CreateItemRequest { Name = request.Name!.Trim(), Description = _description });
             _name = string.Empty;
             _description = null;
-            await LoadAsync();
         }
         catch (ApiException ex)
         {
-            SetError(ex);
+            SetActionError(ex);
+            return;
         }
         catch (Exception ex) when (IsTransportFailure(ex))
         {
-            SetTransportError(ex);
+            _actionErrorMessage = TransportMessage(ex);
+            return;
         }
+
+        await LoadAsync();
     }
 
     private async Task DeleteAsync(string id)
     {
+        _actionErrorMessage = null;
         try
         {
             await Api.DeleteItemAsync(id);
-            await LoadAsync();
         }
         catch (ApiException ex)
         {
-            SetError(ex);
+            SetActionError(ex);
+            return;
         }
         catch (Exception ex) when (IsTransportFailure(ex))
         {
-            SetTransportError(ex);
+            _actionErrorMessage = TransportMessage(ex);
+            return;
         }
+
+        await LoadAsync();
     }
 
     private static bool IsTransportFailure(Exception ex) =>
@@ -144,9 +157,18 @@
     private void SetTransportError(Exception ex)
     {
         _errorStatusCode = null;
-        _errorMessage = ex is JsonException or NotSupportedException
-            ? "The API returned an unexpected response."
-            : "Could not reach the API.";
+        _errorMessage = TransportMessage(ex);
+    }
+
+    private static string TransportMessage(Exception ex) => ex is JsonException or NotSupportedException
+        ? "The API returned an unexpected response."
+        : "Could not reach the API.";
+
+    private void SetActionError(ApiException ex)
+    {
+        _actionErrorMessage = ex.StatusCode is 401 or 403
+            ? "Sign in to make changes."
+            : $"Request failed (HTTP {ex.StatusCode}): {ex.Message}";
     }
 
     private void SetError(ApiException ex)

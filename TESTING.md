@@ -23,6 +23,8 @@ skipped rather than failed. Start a standalone Azurite first
 (`npx azurite@^3.37.0 --location <dir> --blobPort 10000 --queuePort 10001 --tablePort 10002`) to
 have that tier actually execute.
 
+Run `node --test scripts/demo-item-cleanup.test.mjs` for the scheduled demo cleanup script tests; see [`DEPLOY.md`](DEPLOY.md#demo-item-cleanup) for its public API and repository variables.
+
 Each `BlobJsonStoreAzuriteTests` instance uses a unique `test-<guid>` blob-path prefix and
 cleans up only the keys it created in `DisposeAsync`, so tests never collide and a bare
 `dotnet test` never needs Azurite up at all — it just skips that tier. CI also runs the .NET
@@ -107,12 +109,8 @@ through the authenticated API afterward. Use `npx playwright test --repeat-each 
 reader isolation after writes. Startup seeds must finish before `/api/health/ready` returns 200.
 The canonical registration, write gate, and runtime guard contract is in `AGENTS.md`.
 
-`staticwebapp.config.json` requires an authenticated session for write verbs (`POST`/`DELETE`)
-on gated routes (see `DEPLOY.md`'s "Write auth"; the starter's Items sample uses `/api/items`),
-and the SWA CLI emulator enforces that locally too. Specs that exercise those verbs (the Items
-sample's `items-create.spec.ts` and `items-delete.spec.ts`, if present) call `loginAsAuthenticatedUser` from `tests/helpers/auth.ts` in a `beforeEach`, which sets the
-emulator's `StaticWebAppsAuthCookie` directly — the same base64-JSON principal the emulator's
-own `/.auth/login/<provider>` mock form would set, without driving that page. Tests tagged
+The Items write gate lives in the API's opt-in POC auth scaffold (see `DEPLOY.md`'s "Write auth").
+The ordinary CRUD specs run with auth disabled and no SWA emulator session. Tests tagged
 `@smoke` stay unauthenticated and read-only, including anonymous requests that are rejected
 without mutation. CI selects only `smoke.spec.ts` explicitly for deployed previews.
 
@@ -123,8 +121,7 @@ and restores them in cleanup, including after failed concurrency assertions; it 
 non-local target. Its anonymous rejection test runs separately without session or password
 cleanup and carries `@smoke`, as does the disabled-auth check. Tests tagged `@prod`
 are safe against a live product, may create sessions, and never run against a preview.
-`loginAsAuthenticatedUser`
-also signs in so the write specs keep working. With auth disabled,
+With auth disabled,
 `poc-auth-disabled.spec.ts` asserts the endpoints are inert and the auth specs skip.
 
 Run the preview smoke subset (see `AGENTS.md`'s "how to prove your change works" and `DEPLOY.md`'s PR-preview section):
