@@ -142,38 +142,11 @@ at the design's small-preview workload; no data migration is needed.
 
 ## Write auth
 
-The deployed demo is public, and `App.Api`'s Functions all carry `AuthorizationLevel.Anonymous`
-by design (no function key) — the API would otherwise be world-writable at the HTTP layer. So
-writes are gated one layer up, in `src/App.Web/wwwroot/staticwebapp.config.json`, via two route
-rules:
-
-```json
-{
-  "route": "/api/items",
-  "methods": ["POST"],
-  "allowedRoles": ["authenticated"]
-},
-{
-  "route": "/api/items/*",
-  "methods": ["DELETE"],
-  "allowedRoles": ["authenticated"]
-}
-```
-
-These rules belong to the Items sample (removed from generated products; use the same shape for your own write endpoints). `methods` scopes each rule to one verb, so `GET /api/items` and `GET /api/items/{id}` fall
-through unmatched and stay anonymous. Static Web Apps enforces `allowedRoles` itself, in front
-of the Function, using its built-in auth providers — Microsoft Entra ID and GitHub are
-pre-configured on Free tier (a custom OIDC/OAuth provider needs Standard tier). A visitor signs
-in at `/.auth/login/aad` or `/.auth/login/github` on the deployed URL (`/.auth/me` shows the
-resulting principal); without a `role: authenticated` session, they get a 401 before the
-request reaches `App.Api`. No Functions code, `AuthorizationLevel`, or `App.Core` change is
-involved, and no endpoint is removed.
-
-To open the API back up for your own fork, delete both route rules above from
-`staticwebapp.config.json`. That's the entire change; nothing else references them.
-
-Locally, the SWA CLI emulator enforces `allowedRoles` the same way, so the Playwright specs
-that exercise `POST`/`DELETE` authenticate first — see `TESTING.md`.
+The Items sample's write gate is the API's opt-in POC auth scaffold. When enabled, `POST` and
+`DELETE` `/api/items` require a POC session; anonymous writes receive 401 and the page keeps the
+item list visible with a plain sign-in message. The Static Web App config leaves these routes
+available to the API. POC auth remains disabled by default, so the starter's local sample writes
+remain anonymous unless the opt-in setup is run.
 
 ## Infrastructure CI
 

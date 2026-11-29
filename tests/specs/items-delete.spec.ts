@@ -1,10 +1,5 @@
 import { expect, test } from '../helpers/seeded-test';
-import { loginAsAuthenticatedUser } from '../helpers/auth';
 import { ItemsPage } from '../pages/items-page';
-
-test.beforeEach(async ({ context }) => {
-  await loginAsAuthenticatedUser(context);
-});
 
 test('deleting a row removes it, and it stays gone after a reload', async ({ page }) => {
   const items = new ItemsPage(page);

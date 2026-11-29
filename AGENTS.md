@@ -169,7 +169,7 @@ Inert by default: with no seed and no flag, `/api/auth/*` returns 404, the Blazo
 hidden, and every route behaves as before. It turns on when `tests/helpers/factory-poc-auth.json`
 exists and `node scripts/enable-poc-auth.mjs` has run (it writes
 `src/App.Api/PocAuth/PocAuthSeed.g.cs`, sets `PocAuth:Enabled` in
-`src/App.Web/wwwroot/appsettings.json`, and removes business `allowedRoles` routes while preserving the reset deny rule). The API also honors the `POC_AUTH_ENABLED=true` app
+`src/App.Web/wwwroot/appsettings.json`, and preserves the test reset deny route). The API also honors the `POC_AUTH_ENABLED=true` app
 setting with no seed, and `POC_AUTH_ENABLED=false` forces it off.
 
 - Browser session initialization shares one in-flight probe across callers. Each attempt has a
@@ -201,8 +201,7 @@ setting with no seed, and `POC_AUTH_ENABLED=false` forces it off.
   auth is enabled. A changed password survives restarts because seeding never overwrites an existing user.
   `GET /api/health` stays anonymous.
 - Gate a Function with `PocAuthService.RequireSessionAsync(req, role)`; if the Items sample is present,
-  its `POST`/`DELETE` `/api/items` are already gated when enabled; gate your own write endpoints the same way. The enable script also drops business `allowedRoles`
-  routes from `staticwebapp.config.json`, which would otherwise 401 sessions before the API sees them.
+  its `POST`/`DELETE` `/api/items` are already gated when enabled; gate your own write endpoints the same way. Keep Static Web App routing open so these requests reach the API.
 - Write response bodies with `WriteAsJsonAsync`/`WriteStringAsync` only.
 - Specs: `tests/specs/poc-auth.spec.ts` skips itself without the fixture; `loginAs(page, user)` in
   `tests/helpers/poc-auth.ts` works against the SWA emulator and a deployed `BASE_URL`.
