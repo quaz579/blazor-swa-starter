@@ -42,6 +42,10 @@ For the E2E variant (same stack, `WasmApplicationEnvironmentName=E2E` so the Bla
 `./scripts/start-e2e.sh` / `./scripts/stop-e2e.sh` — see [`TESTING.md`](TESTING.md) for running
 tests against it.
 
+The scheduled item cleanup uses the separate timer-only host at `src/App.Cleanup`. To run it
+locally, start Azurite and run `func start` from that directory. Its committed
+`local.settings.json` defaults to daily cleanup with a 14-day retention window.
+
 ## Ports
 
 Defined once in [`scripts/ports.env`](scripts/ports.env) — never hardcode one elsewhere:

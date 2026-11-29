@@ -1,19 +1,18 @@
 using System.Text.Json;
 using App.Core.Storage;
-using App.Api.Seeding;
+using App.Storage.Seeding;
 using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Microsoft.Extensions.Logging;
 
-namespace App.Api.Storage;
+namespace App.Storage;
 
 /// <summary>
 /// Stores <typeparamref name="T"/> values as camelCase JSON blobs under
 /// <c>{Prefix}/{key}.json</c> in the shared <c>app-data</c> container.
 /// To add a second collection (e.g. <c>/api/notes</c>), call
-/// <c>services.AddBlobJsonStore&lt;Note&gt;("notes")</c> — see
-/// <see cref="App.Api.Storage.ServiceCollectionExtensions.AddBlobJsonStore{T}"/>.
+/// <c>services.AddBlobJsonStore&lt;Note&gt;("notes")</c> from the API project's service registration.
 /// </summary>
 public sealed class BlobJsonStore<T> : IBlobJsonStore<T>, IVersionedBlobJsonStore<T> where T : class
 {
@@ -174,6 +173,46 @@ public sealed class BlobJsonStore<T> : IBlobJsonStore<T>, IVersionedBlobJsonStor
             var response = await blobClient.DeleteIfExistsAsync(cancellationToken: cancellationToken);
             return response.Value;
         }, cancellationToken);
+    }
+
+    public async Task<int> DeleteOlderThanAsync(
+        DateTimeOffset cutoffUtc,
+        Func<T, DateTimeOffset> createdAtSelector,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(createdAtSelector);
+
+        var keys = await ListKeysAsync(cancellationToken: cancellationToken);
+        var deletedCount = 0;
+
+        foreach (var key in keys)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var versioned = await GetVersionedAsync(key, cancellationToken);
+            if (versioned is null || createdAtSelector(versioned.Value) >= cutoffUtc)
+                continue;
+
+            try
+            {
+                var deleted = await ResetGate.Shared.WriteAsync(async () =>
+                {
+                    var blobClient = _containerClient.GetBlobClient(BlobPathFor(key));
+                    var response = await blobClient.DeleteIfExistsAsync(
+                        DeleteSnapshotsOption.None,
+                        new BlobRequestConditions { IfMatch = new ETag(versioned.ETag) },
+                        cancellationToken);
+                    return response.Value;
+                }, cancellationToken);
+
+                if (deleted)
+                    deletedCount++;
+            }
+            catch (RequestFailedException exception) when (exception.Status == 412)
+            {
+            }
+        }
+
+        return deletedCount;
     }
 
     private string BlobPathFor(string key)

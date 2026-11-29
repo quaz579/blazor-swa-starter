@@ -1,4 +1,4 @@
-namespace App.Api.Seeding;
+namespace App.Storage.Seeding;
 
 public sealed class ResetGate
 {

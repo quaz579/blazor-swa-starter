@@ -30,6 +30,8 @@
   <ItemGroup>
     <ProjectReference Include="..\App.Core\App.Core.csproj" />
     <ProjectReference Include="..\App.Api\App.Api.csproj" />
+    <ProjectReference Include="..\App.Cleanup\App.Cleanup.csproj" />
+    <ProjectReference Include="..\App.Storage\App.Storage.csproj" />
     <ProjectReference Include="..\App.Web\App.Web.csproj" />
   </ItemGroup>
 

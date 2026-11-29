@@ -36,6 +36,34 @@ variable "app_environment" {
   }
 }
 
+variable "item_cleanup_enabled" {
+  description = "Runs the starter demo's scheduled cleanup when true. This setting controls deletion only and never gates item writes."
+  type        = bool
+  default     = true
+}
+
+variable "item_cleanup_retention_days" {
+  description = "Number of days to retain demo items before scheduled deletion."
+  type        = number
+  default     = 14
+
+  validation {
+    condition     = var.item_cleanup_retention_days > 0 && floor(var.item_cleanup_retention_days) == var.item_cleanup_retention_days
+    error_message = "item_cleanup_retention_days must be a positive integer."
+  }
+}
+
+variable "item_cleanup_schedule" {
+  description = "Six-field Azure Functions NCRONTAB schedule for demo item cleanup, in UTC."
+  type        = string
+  default     = "0 0 0 * * *"
+
+  validation {
+    condition     = length(split(" ", trimspace(var.item_cleanup_schedule))) == 6
+    error_message = "item_cleanup_schedule must be a six-field Azure Functions NCRONTAB expression."
+  }
+}
+
 variable "location" {
   description = "Azure region for the resource group, storage, and telemetry. Independent of the Static Web App region."
   type        = string

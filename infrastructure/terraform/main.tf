@@ -98,6 +98,47 @@ resource "azurerm_application_insights" "main" {
   tags                = var.tags
 }
 
+resource "azurerm_service_plan" "item_cleanup" {
+  name                = "asp-${local.resource_prefix}-cleanup"
+  resource_group_name = azurerm_resource_group.main.name
+  location            = var.location
+  os_type             = "Windows"
+  sku_name            = "Y1"
+  tags                = var.tags
+}
+
+resource "azurerm_windows_function_app" "item_cleanup" {
+  name                        = "func-${local.name_prefix_alnum}${random_string.suffix.result}"
+  resource_group_name         = azurerm_resource_group.main.name
+  location                    = var.location
+  service_plan_id             = azurerm_service_plan.item_cleanup.id
+  storage_account_name        = azurerm_storage_account.main.name
+  storage_account_access_key  = azurerm_storage_account.main.primary_access_key
+  functions_extension_version = "~4"
+  https_only                  = true
+
+  app_settings = {
+    APPLICATIONINSIGHTS_CONNECTION_STRING = azurerm_application_insights.main.connection_string
+    AZURE_STORAGE_CONNECTION_STRING       = azurerm_storage_account.main.primary_connection_string
+    FUNCTIONS_WORKER_RUNTIME              = "dotnet-isolated"
+    ITEM_CLEANUP_ENABLED                  = tostring(var.item_cleanup_enabled)
+    ITEM_CLEANUP_RETENTION_DAYS           = tostring(var.item_cleanup_retention_days)
+    ITEM_CLEANUP_SCHEDULE                 = var.item_cleanup_schedule
+    WEBSITE_RUN_FROM_PACKAGE              = "1"
+  }
+
+  site_config {
+    application_stack {
+      dotnet_version              = "v10.0"
+      use_dotnet_isolated_runtime = true
+    }
+
+    ftps_state = "Disabled"
+  }
+
+  tags = merge(var.tags, { Purpose = "item-cleanup" })
+}
+
 resource "azurerm_static_web_app" "main" {
   name                = "swa-${local.resource_prefix}"
   resource_group_name = azurerm_resource_group.main.name

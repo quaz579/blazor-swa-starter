@@ -8,6 +8,11 @@ output "static_web_app_name" {
   description = "Name of the Static Web App resource."
 }
 
+output "item_cleanup_function_app_name" {
+  value       = azurerm_windows_function_app.item_cleanup.name
+  description = "Name of the timer-only Function App that removes old demo items."
+}
+
 output "resource_group_name" {
   value       = azurerm_resource_group.main.name
   description = "Name of the resource group holding every resource this module creates."

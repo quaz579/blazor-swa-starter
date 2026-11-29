@@ -7,4 +7,8 @@ public interface IBlobJsonStore<T> where T : class
     Task PutAsync(string key, T value, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<string>> ListKeysAsync(string prefix = "", CancellationToken cancellationToken = default);
     Task<bool> DeleteAsync(string key, CancellationToken cancellationToken = default);
+    Task<int> DeleteOlderThanAsync(
+        DateTimeOffset cutoffUtc,
+        Func<T, DateTimeOffset> createdAtSelector,
+        CancellationToken cancellationToken = default);
 }

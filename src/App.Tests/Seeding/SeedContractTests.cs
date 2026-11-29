@@ -3,6 +3,8 @@ using System.Text.Json;
 using App.Api;
 using App.Api.Functions;
 using App.Api.Seeding;
+using App.Storage;
+using App.Storage.Seeding;
 using App.Core.Models;
 using App.Core.Storage;
 using App.Tests.Storage;
@@ -185,9 +187,9 @@ public sealed class SeedContractTests : IDisposable
         var container = Substitute.For<Azure.Storage.Blobs.BlobContainerClient>();
         var blob = Substitute.For<Azure.Storage.Blobs.BlobClient>();
         container.GetBlobClient("items/queued.json").Returns(blob);
-        var store = new App.Api.Storage.BlobJsonStore<Item>(container,
-            new App.Api.Storage.BlobJsonStoreOptions<Item> { Prefix = "items" },
-            NullLogger<App.Api.Storage.BlobJsonStore<Item>>.Instance);
+        var store = new BlobJsonStore<Item>(container,
+            new BlobJsonStoreOptions<Item> { Prefix = "items" },
+            NullLogger<BlobJsonStore<Item>>.Instance);
         var reset = ResetGate.Shared.TryResetAsync(async () =>
         {
             entered.SetResult();

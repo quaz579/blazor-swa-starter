@@ -1,4 +1,4 @@
-using App.Api.Storage;
+using App.Storage;
 using App.Core.Models;
 using AwesomeAssertions;
 using Azure;

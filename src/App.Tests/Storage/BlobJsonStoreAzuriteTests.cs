@@ -1,4 +1,4 @@
-using App.Api.Storage;
+using App.Storage;
 using App.Core.Models;
 using App.Core.Storage;
 using AwesomeAssertions;
@@ -118,6 +118,22 @@ public sealed class BlobJsonStoreAzuriteTests : IAsyncLifetime
 
         // Assert
         deleted.Should().BeFalse();
+    }
+
+    [AzuriteFact]
+    public async Task DeleteOlderThanAsync_OldAndNewItemsStored_DeletesOnlyOldItems()
+    {
+        var cutoff = DateTimeOffset.Parse("2026-11-15T12:00:00Z");
+        var oldItem = new Item { Id = "old", Name = "Old", CreatedAt = cutoff.AddTicks(-1) };
+        var newItem = new Item { Id = "new", Name = "New", CreatedAt = cutoff };
+        await _store.PutAsync(oldItem.Id, oldItem);
+        await _store.PutAsync(newItem.Id, newItem);
+
+        var deletedCount = await _store.DeleteOlderThanAsync(cutoff, item => item.CreatedAt);
+
+        deletedCount.Should().Be(1);
+        (await _store.GetAsync(oldItem.Id)).Should().BeNull();
+        (await _store.GetAsync(newItem.Id)).Should().NotBeNull();
     }
 
     [AzuriteFact]
