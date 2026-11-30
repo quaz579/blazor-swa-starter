@@ -8,7 +8,7 @@ Ben wants an agent-first starter that people and the factory can use through the
 The goal is fast, clear setup and fewer unused examples in finished apps.
 This document is for the builder who will turn that goal into a plan.
 
-**Reading key:** Ben decisions are limited to Q1–Q13 in `/private/tmp/recipes-scripts/quotes.txt`.
+**Reading key:** Ben decisions are limited to Q1–Q13 and Q15 in `/private/tmp/recipes-scripts/quotes.txt`.
 Checked facts describe files read for this design, not new decisions.
 Every new design choice below carries **proposal** inline.
 Recorded mission control choices carry **mission control's call (not confirmed by Ben)**.
@@ -62,9 +62,9 @@ That is older than this clone's marker and HEAD. Its `docs/PRD.md` still lists t
 
 - Ben: do not strip storage or the Items example out of the starter just to call it bare (Q7).
 - Ben: no branch protection is needed for the starter for now (Q9).
-- Ben: the starter itself can use PR environments plus prod; it need not gain dev (Q12).
+- Ben: the open-source starter ships only PR previews plus one prod environment; dev-then-prod pipelines and the promotion strategy stay closed source, outside the starter (Q15, confirming Q12).
 - **Proposal:** recipes change source at setup time; they are not runtime plugins.
-- **Proposal:** do not keep unused recipe code in app source behind flags. POC auth placement remains open.
+- **Proposal:** do not keep unused recipe code in app source behind flags. Ben keeps POC auth in the base, opt-in and off unless enabled (Q15).
 - **Proposal:** do not make recipes depend on Items, or leave sample tests as product requirements.
 - **Proposal:** do not add extra recipes, hosting products, or production controls without a stated need.
 - **Proposal:** do not promise automatic removal of arbitrary product edits. Provide a clear removal guide instead.
@@ -159,7 +159,7 @@ Q2, 2026-11-29 — Ben's message, recorded as context for the rejected gate:
 >
 > I am able to add an item at that address now but having to give access via github/microsoft is a massive miss that I never asked for.  How did this happen?
 
-### Demo scope and possible production recipe
+### Demo scope and production extension point
 
 Q9, 2026-11-29 — Ben's message:
 
@@ -194,6 +194,24 @@ Q13, 2026-11-29 — selected option text:
 
 > factory-intake uses Google's sign-in button and checks the token in our API (works on the Free plan, no secret).
 
+### Resolved scope and policy
+
+Q15, 2026-11-29 — POC auth placement, selected answer:
+
+> Base, opt-in (Recommended)
+
+Q15, 2026-11-29 — Google recipe account policy, selected answer:
+
+> One Workspace domain (Recommended)
+
+Q15, 2026-11-29 — Prod infra, selected answer:
+
+> I want to be able to setup the prod infra the way we have but the pipelines and the promotion strategy should stay closed source.  the starter site should always just be pr previews and a prod environment
+
+Q15, 2026-11-29 — Items, selected answer:
+
+> Marker and docs only
+
 ## The design
 
 ### Base and catalog boundary
@@ -202,7 +220,7 @@ Ben keeps the existing base and Items (Q7); separate optional recipes serve huma
 **Proposal:** keep the current building blocks and PWA behavior unless a recipe has an explicit reason to change them.
 **Proposal:** put new optional features outside the app until applied, then copy their code and tests into normal product paths.
 **Proposal:** cleanup removes the unused catalog only after selection and checks; installed features must not read files from it at runtime.
-POC auth is the unresolved exception: it is already opt-in code in the base, and its future home needs Ben's answer.
+Ben decided POC auth stays in the base, opt-in and off unless enabled; it is not a recipe (Q15).
 
 ### Recipe contract and folder layout
 
@@ -271,25 +289,23 @@ Ben's Q5 choice requires CI to apply each recipe to a fresh base on every PR.
 ### How Items gets marked and removed
 
 Ben keeps Items in the starter but wants agents to remove it from products (Q7).
-**Proposal — mission control's call (not confirmed by Ben):** use an `EXAMPLE` marker and a failing check when product features exist but Items remains.
-**Proposal:** do not enforce that check until Ben approves it and its trigger.
-**Proposal:** prefer an explicit product-transition signal over guessing from page counts; the builder defines its format after approval.
+Ben chose an `EXAMPLE` marker plus docs only, with no failing check (Q15).
 **Proposal:** maintain one sample inventory with removable files and edits to shared files.
 **Proposal:** removal covers models, validation, API, page, client, navigation, registrations, seed fixtures,
 sample tests, and demo cleanup files; it preserves shared storage, encryption, seed/reset, and health code.
-**Proposal:** use a `scripts/remove-example items` command with a preview of edits and a check for leftover sample references.
+**Proposal:** use a `scripts/remove-example items` command with a preview of edits; document leftover sample references to review, without a failing check for retained Items.
 **Proposal:** update `tests/seed-manifest.json` to match the resulting seed and registered stores.
 **Proposal:** test removal on a fresh base and on supported recipe combinations, then prove build and local E2E.
 The existing cleanup is already repository-gated GitHub Actions. **Proposal:** keep that mechanism; do not add an app timer.
 
-### Recipe scope and unresolved auth placement
+### Recipe scope and base auth
 
 | Feature | Decision or checked state | Design boundary |
 |---|---|---|
 | Postgres | Ben says it should be a recipe (Q7); absent today | **Proposal:** add data access and tests with declared local and deployment needs; builder chooses hosting and migration details |
-| Google sign-in | Ben picked the intake path (Q13) | **Proposal:** package its GIS button and API token checks for this base; product access policy is explicit |
-| POC auth | Present, opt-in today; Q1 and Q7 leave placement unclear | **Proposal — mission control's call (not confirmed by Ben):** make POC login a recipe; keep both placement choices open |
-| prod-infra | Ben-described candidate (Q9–Q12), scope not fixed | **Proposal:** define a bounded recipe after Ben confirms its first-release scope |
+| Google sign-in | Ben picked the intake path (Q13) and one allowed Workspace domain set in config (Q15) | **Proposal:** package its GIS button and API token checks for this base, enforcing that domain |
+| POC auth | Ben keeps it in the base, opt-in and off unless enabled (Q15) | Existing base feature; Ben decided to drop POC login from the first-recipe list |
+| Prod infrastructure extension point | Ben wants prod infra setup like starter-nfr, with pipelines and promotion strategy closed source (Q15) | **Proposal:** provide a documented, tested way for closed-source pipelines to set up prod infra without forking the base; this replaces the prod-infra recipe |
 
 Checked Google sources under `/Users/Ben.Grossman/Code/software-factory/intake/`:
 `src/App.Web/wwwroot/index.html` loads GIS; `src/App.Web/Components/GoogleSignIn.razor` and
@@ -303,18 +319,34 @@ Checked comparison: `/Users/Ben.Grossman/Code/against-the-spread-v2/src/AgainstT
 uses a custom Google OIDC provider with `GOOGLE_CLIENT_SECRET` and `/.auth/login/google`.
 Its `infrastructure/terraform/prod.tfvars` still says Free; a claim that this checkout proves a working Standard deployment is unverified.
 **Proposal:** follow Q13's intake default, not that custom-provider config.
-**Proposal:** do not copy intake's Workspace-only restriction as a universal Google policy; Ben must set the intended default audience.
+Ben chose one allowed Workspace domain set in config, the factory-intake way (Q15).
+**Proposal:** require that domain in the recipe inputs and test allowed and rejected domains.
 **Proposal:** test rejected tokens and authorization as well as the button; browser token display is not server authorization.
 
-If POC auth stays in the base, **proposal:** a recipe or guide configures users and enables existing code; factory setup replaces its seed/flag patching with that same entry point.
-If POC auth moves out, **proposal:** apply installs API, UI, settings, seed support, and tests before factory auth checks; unauthenticated products carry none of that code.
-**Proposal:** neither choice silently ties POC auth to Postgres; today's POC auth uses Table Storage (`src/App.Api/PocAuth/TablePocAuthStore.cs`).
+**Proposal:** a base guide configures POC users and enables existing code; factory setup replaces its seed/flag patching with that same entry point.
+**Proposal:** keep POC auth independent of Postgres; today's POC auth uses Table Storage (`src/App.Api/PocAuth/TablePocAuthStore.cs`).
 
-Ben's candidate prod-infra flow is PR environments, main to dev, automation on dev, then automatic promotion of the same artifact to prod (Q10).
-Ben also requires light Playwright proof and agent browser proof on both dev and prod (Q11).
-**Proposal:** record the artifact identity and browser evidence at both targets; do not rebuild for prod.
-**Proposal:** the builder assesses which NFR infrastructure changes belong; this design does not assert an NFR hosting topology.
-For the starter itself, PR environments plus prod remain Ben's accepted scope (Q12).
+Ben's earlier Q10–Q11 flow describes dev testing and promotion of the same artifact to prod, with browser proof.
+Q15 settles the boundary: those pipelines and the promotion strategy stay closed source, outside the starter.
+The open-source starter ships only PR previews plus one prod environment.
+
+Checked infrastructure sources: this starter's `infrastructure/terraform/main.tf` creates a Free SWA,
+main and preview storage, and telemetry. `variables.tf` declares inputs, `outputs.tf` exposes resource names,
+the site URL, and sensitive deployment values, and `github.tf` writes the deployment token to a repository secret.
+These files do not establish a supported external prod setup interface today.
+
+The allowed `/Users/Ben.Grossman/factory-ops/starter-nfr/` directory contains operational files and a nested checkout
+at `pool-untaint/repo/`, not a top-level `infrastructure/` directory.
+In that checkout, `infrastructure/terraform/main.tf` declares a Standard SWA and network and Postgres modules;
+`infrastructure/terraform/modules/swa-frontend/main.tf` separately defines a Standard SWA with a Function App registration.
+These are checked file contents, not proof of which configuration is live or a requirement to copy both shapes.
+
+**Proposal:** expose documented inputs, outputs, and supported integration points so closed-source pipelines can
+set up prod infra the starter-nfr way without forking the base. Keep their workflow code and promotion strategy outside the starter.
+**Proposal:** test this extension point against the base and an external caller fixture, including declared settings,
+compatibility failures, and infrastructure validation/plan; use an authorized deploy for live proof.
+**Proposal:** the builder verifies the intended starter-nfr configuration and chooses the interface, resource ownership,
+state boundaries, deployment handoff, and compatibility rules. This design does not select a topology or pipeline implementation.
 
 ### Factory migration
 
@@ -341,7 +373,7 @@ plus matching provisioning policy, local test setup, and teardown handling for t
 and proof rules instead of treating real provider sign-in as an unwanted POC-auth leak.
 **Proposal:** apply selected recipes before planning/applying recipe-dependent infrastructure and before the relevant baseline checks.
 **Proposal:** use the starter's sample-removal command in place of factory-owned Items path lists on new tags.
-**Proposal:** route POC setup through the chosen base-or-recipe contract only after Ben resolves placement.
+**Proposal:** route POC setup through the base guide and existing opt-in enable path, following Ben's Q15 placement decision.
 **Proposal:** retain unrelated factory design and CI wiring as separate steps until each has a tested replacement.
 **Proposal:** record applied recipe versions and check results in run evidence; test old pins and new tags side by side.
 **Proposal:** never fall back to legacy patching after a new recipe apply fails; stop with the failure evidence.
@@ -353,22 +385,18 @@ Each item is a **proposal** for builder-owned detail, not a hidden Ben decision.
 - **Proposal:** choose the script language, metadata schema, exit codes, inputs, and installed-record format.
 - **Proposal:** choose shared-file wiring points, preflight checks, staging, recovery, and version compatibility rules.
 - **Proposal:** define catalog cleanup and later re-entry, including durable guide content and applied-record ownership.
-- **Proposal:** map the full Items inventory, shared-file edits, fixtures, and removal checks; implement a failing guard only after Ben's yes.
-- **Proposal:** choose a product-transition trigger that agents can set without guessing which files count as a feature.
+- **Proposal:** map the full Items inventory, shared-file edits, fixtures, `EXAMPLE` marker, and removal docs; add no failing guard or product-transition trigger.
 - **Proposal:** choose Postgres libraries, host, local setup, migrations, credentials, costs, reset behavior, and deployment proof; no host is selected here.
 - **Proposal:** adapt intake Google code to current projects and runtime pins; define tests for token and key failures, sign-out, and API access.
-- **Proposal:** after Ben sets Google audience policy, choose the configuration names and claim-to-role rules for that policy.
-- **Proposal:** after Ben sets POC placement, map the exact API/UI/storage/tests/settings boundary and remove unused pieces safely.
-- **Proposal:** after Ben sets prod-infra scope, choose its topology, artifact storage/identity, rollout failure behavior, and browser evidence format.
+- **Proposal:** choose configuration names and claim-to-role rules for Ben's one allowed Workspace domain policy.
+- **Proposal:** map the base POC API/UI/storage/tests/settings boundary and document its opt-in setup, off unless enabled.
+- **Proposal:** choose and test the prod infrastructure extension interface after verifying the intended starter-nfr configuration; leave dev-then-prod pipelines and promotion strategy closed source, outside the starter.
 - **Proposal:** choose the first supported recipe combinations and affordable CI proof tiers, preserving local/deployed test limits.
 - **Proposal:** choose the new release tag, factory version gates, capability schema changes, migration fixtures, and old-path retirement criteria.
 - **Proposal:** reconcile stale gate docs and permit recipe guides in `AGENTS.md`; regenerate agent views if role contracts change.
 
 ## Open questions for Ben
 
-- Should POC auth stay opt-in in the base, or move into an applied recipe? Q7 says “do not pull that out except the type of auth that somehow got in here”; Q1 says “we should have a proven way to do PocAuth”. Mission control's opposing catalog call was “First recipes: Postgres, simple Google sign-in (the version on against-the-spread and the intake site), and POC login.” **Proposal — mission control's call (not confirmed by Ben):** move it; the two factory effects are described above.
-- Should Items get only clearer removal steps, or the proposed marker and hard check too? Q7 says “I don’t want items moved out, I just want items to be more explicit as something that needs to be removed so agents don’t leave it hanging around.” Mission control's added mechanism was “a clear "EXAMPLE" marker plus a check that fails once the app has its own features but the Items example is still there.” **Proposal — mission control's call (not confirmed by Ben):** require your yes before making that check block work.
-- Should prod-infra ship in the first recipe release, or follow later? Q9 says “Some other recipes we could add could be the infrastructure changes to make this mor like a production site with the nfr site.” **Proposal:** choose either the Q10–Q11 pipeline plus browser proof first, or that pipeline with a separately agreed set of NFR infrastructure changes.
-- Should Google sign-in default to any verified Google account, or require an allowed Workspace domain? Q13 settles the intake mechanism; intake's checked code restricts a domain. **Proposal:** make this access-policy choice explicit rather than inherit it by accident.
+None at this time.
 
 Q14 is Ben's separate open request to explain how the sign-in gate got in; it is outside this design.
