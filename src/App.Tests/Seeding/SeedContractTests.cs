@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using App.Api;
 using App.Api.Functions;
 using App.Api.Seeding;
 using App.Core.Models;

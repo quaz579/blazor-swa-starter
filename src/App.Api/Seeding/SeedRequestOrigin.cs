@@ -9,11 +9,14 @@ namespace App.Api.Seeding;
 
 public sealed record SeedRequestOrigin(IPAddress? Peer, string[] ForwardedFor)
 {
+    public static SeedRequestOrigin FromConnection(HttpContext context) =>
+        new(context.Connection.RemoteIpAddress,
+            context.Request.Headers["X-Forwarded-For"].SelectMany(value => (value ?? "").Split(',')).ToArray());
+
     public static SeedRequestOrigin Read(HttpRequest request, FunctionContext? context)
     {
         var origin = request.HttpContext.Features.Get<SeedRequestOrigin>()
-            ?? new SeedRequestOrigin(request.HttpContext.Connection.RemoteIpAddress,
-                request.Headers["X-Forwarded-For"].SelectMany(value => (value ?? "").Split(',')).ToArray());
+            ?? FromConnection(request.HttpContext);
         if (context is null) return origin;
         if (!context.BindingContext.BindingData.TryGetValue("Headers", out var rawHeaders) || rawHeaders is null)
             return origin with { ForwardedFor = ["invalid"] };
@@ -39,8 +42,7 @@ public sealed class SeedRequestOriginFilter : IStartupFilter
     {
         app.Use(async (context, continuation) =>
         {
-            context.Features.Set(new SeedRequestOrigin(context.Connection.RemoteIpAddress,
-                context.Request.Headers["X-Forwarded-For"].SelectMany(value => (value ?? "").Split(',')).ToArray()));
+            context.Features.Set(SeedRequestOrigin.FromConnection(context));
             await continuation(context);
         });
         next(app);
