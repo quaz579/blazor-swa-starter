@@ -148,3 +148,4 @@ CI/local metadata, missing/empty starter tags, unchanged source HTML, auth enabl
 the anonymous route/fallback exclusion, and service-worker network-only behavior online/offline.
 
 First run on a machine needs the browser once: `cd tests && npx playwright install --with-deps chromium`.
+
