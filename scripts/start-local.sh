@@ -4,17 +4,20 @@
 # listening on its port is left alone. Detaches on success; use stop-local.sh
 # to tear down what this script started.
 set -euo pipefail
+set -m
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=./ports.env
-source "$SCRIPT_DIR/ports.env"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+node "$SCRIPT_DIR/write-local-port-config.mjs"
+# shellcheck source=/dev/null
+source "$REPO_ROOT/.azurite/run/local-ports.env"
 node "$SCRIPT_DIR/write-version-marker.mjs"
 node "$SCRIPT_DIR/write-local-swa-config.mjs"
 RUN_DIR="$REPO_ROOT/.azurite/run"
 LOG_DIR="$REPO_ROOT/.azurite/logs"
 AZURITE_DATA_DIR="$REPO_ROOT/.azurite/local"
 PIDS_FILE="$RUN_DIR/local.pids"
+azurite_connection_string="DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:$AZURITE_BLOB_PORT/devstoreaccount1;QueueEndpoint=http://127.0.0.1:$AZURITE_QUEUE_PORT/devstoreaccount1;TableEndpoint=http://127.0.0.1:$AZURITE_TABLE_PORT/devstoreaccount1;"
 
 mkdir -p "$RUN_DIR" "$LOG_DIR" "$AZURITE_DATA_DIR"
 : > "$PIDS_FILE"
@@ -85,7 +88,7 @@ fi
 if [ -n "$(listener_pid "$API_PORT")" ]; then
   echo "Functions API already running on port $API_PORT, leaving it alone"
 else
-  (cd "$REPO_ROOT/src/App.Api" && TEST_RESET_ENABLED="${TEST_RESET_ENABLED-true}" exec func start --port "$API_PORT") > "$LOG_DIR/func-local.log" 2>&1 &
+  (cd "$REPO_ROOT/src/App.Api" && TEST_RESET_ENABLED="${TEST_RESET_ENABLED-true}" AZURE_STORAGE_CONNECTION_STRING="$azurite_connection_string" AzureWebJobsStorage="$azurite_connection_string" exec func start --port "$API_PORT" --cors "http://localhost:$WEB_PORT,https://localhost:$WEB_PORT") > "$LOG_DIR/func-local.log" 2>&1 &
   func_pid=$!
   record_pid "func" "$func_pid" "$API_PORT"
   wait_for "Functions API" 60 "$LOG_DIR/func-local.log" http_ok "http://localhost:$API_PORT/api/health/ready"
@@ -105,9 +108,11 @@ fi
 if [ -n "$(listener_pid "$SWA_PORT")" ]; then
   echo "SWA CLI already running on port $SWA_PORT, leaving it alone"
 else
-  # swa-cli.config.json already points appDevserverUrl/apiDevserverUrl at the
-  # servers started above, so swa start proxies them rather than relaunching.
-  (cd "$REPO_ROOT" && exec swa start --swa-config-location "$REPO_ROOT/.azurite/local-swa") > "$LOG_DIR/swa-local.log" 2>&1 &
+  (cd "$REPO_ROOT" && exec swa start \
+    --app-devserver-url "http://localhost:$WEB_PORT" \
+    --api-devserver-url "http://localhost:$API_PORT" \
+    --port "$SWA_PORT" \
+    --swa-config-location "$REPO_ROOT/.azurite/local-swa") > "$LOG_DIR/swa-local.log" 2>&1 &
   swa_pid=$!
   record_pid "swa" "$swa_pid" "$SWA_PORT"
   wait_for "SWA CLI" 30 "$LOG_DIR/swa-local.log" http_ok "http://localhost:$SWA_PORT/"

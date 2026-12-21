@@ -86,10 +86,11 @@ roles may touch a subscription or a repo secret, not missing tools — both are 
 | `dotnet test BlazorSwaStarter.sln -c Release --no-build` | Run the xunit/bUnit suite (Azurite-backed tests skip cleanly if Azurite isn't up) |
 | `./scripts/start-local.sh` ... `./scripts/stop-local.sh` | Bring up Azurite + Functions host + Blazor dev server + SWA CLI proxy for interactive dev; tear down only what it started |
 | `./scripts/start-e2e.sh` ... `(cd tests && npm test)` ... `./scripts/stop-e2e.sh` | Same stack, E2E app-settings, then the full Playwright suite |
+| `node scripts/test-local-port-readers.mjs` | Scratch-copy regression checks for default, file-assigned, and environment-assigned ports plus reader and output-directory drift |
 | `cd tests && npm ci` | Install Playwright/test dependencies |
 | `cd tests && npx playwright install --with-deps chromium` | Install the Chromium browser Playwright drives |
 | `cd tests && npx playwright test specs/smoke.spec.ts --grep @smoke` | Run only the read-only preview smoke subset |
-| `bash scripts/validate-environment.sh` | Preflight: tool versions, solution build, free ports, `swa-cli.config.json`/`ports.env` drift, Playwright browser cache |
+| `bash scripts/validate-environment.sh` | Preflight: tool versions, solution build, free ports, local port-reader consistency, Playwright browser cache |
 | `cd infrastructure/terraform && terraform init / validate / fmt -check -recursive / plan` | Read-only Terraform checks (see `DEPLOY.md` for `apply`) |
 | `scripts/generate-agent-views.sh` / `scripts/generate-agent-views.sh --check` | Regenerate `.claude/agents/*.md` from `agents/*.md`, or verify the generated view is up to date |
 
@@ -272,9 +273,15 @@ Three tiers, in order, each cheaper to run than the next:
 
 ## Ports: single source of truth
 
-`scripts/ports.env` is the *only* place port numbers are written. Every shell script sources it;
-`tests/helpers/ports.ts` parses it for Playwright. `swa-cli.config.json` is static JSON and
-cannot read environment variables, so it deliberately duplicates the same port values — and
-`scripts/validate-environment.sh` asserts the two agree, failing loudly on drift. That check is
-the reason the duplication is acceptable: never hand-edit one without the other, and never
-hardcode a port anywhere else.
+`scripts/ports.env` is the *only* place default port numbers are written. The local start scripts
+read it through `scripts/local-ports.mjs`, resolve environment overrides into ignored
+`.azurite/run/local-ports.env`, then pass the effective ports through tool options.
+`tests/helpers/ports.ts` parses the source file and applies the same overrides. The Blazor client
+uses the same-origin SWA proxy base; the remote devcontainer forwarding list stays at defaults
+because the VM reads it during creation.
+`scripts/check-local-port-readers.mjs` checks the runtime inputs, generated-config path, start
+flags, and port readers; it also guards the SWA `outputLocation`. It does not compare tracked
+fallback port literals to the effective block. `scripts/test-local-port-readers.mjs` covers
+default, file-assigned, and environment-assigned blocks plus deliberate drift in scratch copies;
+`scripts/validate-environment.sh` runs both the checker and regression script without writing
+generated configuration into the repository.

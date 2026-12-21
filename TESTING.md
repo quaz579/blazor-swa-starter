@@ -17,11 +17,11 @@ dotnet test BlazorSwaStarter.sln -c Release
 
 Runs all three .NET tiers together (bUnit tests build on the xunit runner). The integration
 tier's tests are attributed `[AzuriteFact]` (`src/App.Tests/Storage/AzuriteFactAttribute.cs`), a
-custom `FactAttribute` that probes `127.0.0.1:10000` and **skips — not fails —** when nothing is
-listening there, so a bare `dotnet test` with no emulator running reports those tests as
-skipped rather than failed. Start a standalone Azurite first
-(`npx azurite@^3.37.0 --location <dir> --blobPort 10000 --queuePort 10001 --tablePort 10002`) to
-have that tier actually execute.
+custom `FactAttribute` that probes the configured Azurite blob port and **skips — not fails —**
+when nothing is listening there, so a bare `dotnet test` with no emulator running reports those
+tests as skipped rather than failed. Start a standalone Azurite first
+(`npx azurite@^3.37.0 --location <dir> --blobPort 10000 --queuePort 10001 --tablePort 10002` for
+the shipped default block) to have that tier actually execute.
 
 Run `node --test scripts/demo-item-cleanup.test.mjs` for the scheduled demo cleanup script tests; see [`DEPLOY.md`](DEPLOY.md#demo-item-cleanup) for its public API and repository variables.
 
@@ -95,6 +95,16 @@ password tests assert invariants for any winning request, never a particular sch
 cd tests && npm ci && npm test        # every spec under tests/specs/
 ./scripts/stop-e2e.sh                 # always pair with start, including on failure
 ```
+
+`./scripts/test-local-port-clean-tree.sh` starts this stack on the 20020 port block, kills the
+recorded SWA process with SIGKILL while the stack is running, stops the recorded process groups,
+and verifies every tracked file hash and `git status --porcelain` are unchanged. The script
+requires all six 20020-block ports to be free.
+
+`node scripts/test-local-port-readers.mjs` checks the port reader contract in temporary scratch
+copies. It covers the shipped defaults, six ports assigned in `scripts/ports.env`, the same block
+as environment overrides, a hard-coded start-script port, and a changed SWA `outputLocation`.
+`scripts/validate-environment.sh` runs this regression script as part of preflight.
 
 Targets the SWA CLI proxy (`http://localhost:4280` from `scripts/ports.env`, resolved in
 `tests/helpers/ports.ts` — never hardcode a port in a spec), which is what actually routes

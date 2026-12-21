@@ -17,10 +17,12 @@ Check all of this at once:
 bash scripts/validate-environment.sh
 ```
 
-It checks tool versions, that the solution builds, that the dev ports are free, that
-`swa-cli.config.json` agrees with `scripts/ports.env`, and that a Playwright Chromium browser is
-cached — and starts nothing itself. It exits non-zero on the first real problem and prints what
-to run to fix it.
+It checks tool versions, that the solution builds, that the dev ports are free, that the local
+port readers use the effective values from `scripts/ports.env` and environment overrides, and
+that a Playwright Chromium browser is cached — and starts nothing itself. It also runs
+`scripts/test-local-port-readers.mjs` in temporary scratch copies to cover default ports, a
+file-assigned block, environment overrides, startup-script drift, and the SWA output directory.
+It exits non-zero on a real problem and prints what to run to fix it.
 
 ## Running the stack
 
@@ -33,12 +35,10 @@ to run to fix it.
 `start-local.sh` starts Azurite, the Functions host (`func start`), the Blazor dev server
 (`dotnet run`), and the SWA CLI proxy, in that order, waiting for each to actually respond before
 starting the next. It's idempotent — a service already listening on its port is left alone — and
-detaches on success. `stop-local.sh` kills only the PIDs `start-local.sh` recorded (plus each
-one's forked child that ends up holding the actual listening socket), never a blanket
-process-name kill. Logs land in `.azurite/logs/*-local.log`.
+detaches on success. `stop-local.sh` stops only the recorded process IDs and their process groups.
+Logs land in `.azurite/logs/*-local.log`.
 
-For the E2E variant (same stack, `WasmApplicationEnvironmentName=E2E` so the Blazor app loads
-`wwwroot/appsettings.E2E.json` instead of `appsettings.Development.json`), use
+For the E2E variant (same stack, `WasmApplicationEnvironmentName=E2E`), use
 `./scripts/start-e2e.sh` / `./scripts/stop-e2e.sh` — see [`TESTING.md`](TESTING.md) for running
 tests against it.
 
@@ -55,8 +55,19 @@ Defined once in [`scripts/ports.env`](scripts/ports.env) — never hardcode one 
 | Azurite queue | 10001 |
 | Azurite table | 10002 |
 
-`swa-cli.config.json` is static JSON and can't source `ports.env`, so it duplicates the same
-numbers; `scripts/validate-environment.sh` asserts the two agree.
+These are the shipped defaults. Assign an app-specific block by changing the six values in
+`scripts/ports.env`; environment variables with the same names can override those values. Start
+scripts resolve the effective values into the ignored `.azurite/run/local-ports.env` file, then
+pass them through each tool's command-line options. The Blazor client uses the current origin, so
+API requests go through the SWA proxy. No runtime command rewrites tracked configuration. Pass the
+same environment overrides to the start and test commands when using an environment-assigned
+custom block.
+
+The checker validates the effective inputs, generated ignored config path, start-script arguments,
+and runtime readers; it does not compare fallback literals in tracked SWA or Functions config to
+the selected block. It also checks the SWA `outputLocation`. The
+`.devcontainer/devcontainer.json` forwarding list stays at the shipped defaults because it is read
+when the VM is created, not by the local runtime. It is not part of the local port reader check.
 
 The start scripts enable `TEST_RESET_ENABLED=true` only for the local Functions process and
 wait for `/api/health/ready`. Set `TEST_RESET_ENABLED=false` (or an empty value) to test the

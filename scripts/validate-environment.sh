@@ -1,13 +1,25 @@
 #!/usr/bin/env bash
 # End-to-end preflight: verifies required tools/versions, that the solution
-# builds, that the dev ports are free, that swa-cli.config.json agrees with
-# ports.env, and that Playwright browsers are installed. Starts no services
+# builds, that the dev ports are free, that local port readers agree with the
+# effective port values, and that Playwright browsers are installed. Starts no services
 # and leaves the machine exactly as it found it.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+port_override_swa="${SWA_PORT-}"
+port_override_web="${WEB_PORT-}"
+port_override_api="${API_PORT-}"
+port_override_azurite_blob="${AZURITE_BLOB_PORT-}"
+port_override_azurite_queue="${AZURITE_QUEUE_PORT-}"
+port_override_azurite_table="${AZURITE_TABLE_PORT-}"
 # shellcheck source=./ports.env
 source "$SCRIPT_DIR/ports.env"
+SWA_PORT="${port_override_swa:-$SWA_PORT}"
+WEB_PORT="${port_override_web:-$WEB_PORT}"
+API_PORT="${port_override_api:-$API_PORT}"
+AZURITE_BLOB_PORT="${port_override_azurite_blob:-$AZURITE_BLOB_PORT}"
+AZURITE_QUEUE_PORT="${port_override_azurite_queue:-$AZURITE_QUEUE_PORT}"
+AZURITE_TABLE_PORT="${port_override_azurite_table:-$AZURITE_TABLE_PORT}"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 FAILURES=0
@@ -128,77 +140,18 @@ else
 fi
 
 echo ""
-echo "== swa-cli.config.json / ports.env consistency =="
+echo "== Local port readers =="
 
-config_path="$REPO_ROOT/swa-cli.config.json"
-if [ ! -f "$config_path" ]; then
-  fail "swa-cli.config.json not found at repo root"
-elif command -v python3 >/dev/null 2>&1; then
-  if python3 - "$config_path" "$WEB_PORT" "$API_PORT" "$SWA_PORT" <<'PY'
-import json, sys
-from urllib.parse import urlparse
-
-path, web_port, api_port, swa_port = sys.argv[1:5]
-with open(path) as f:
-    cfg = json.load(f)
-app = cfg["configurations"]["app"]
-web = urlparse(app["appDevserverUrl"]).port
-api = urlparse(app["apiDevserverUrl"]).port
-swa = app.get("port")
-
-errors = []
-if app.get("outputLocation") != "src/App.Web/bin/Debug/net10.0/wwwroot":
-    errors.append("outputLocation must be src/App.Web/bin/Debug/net10.0/wwwroot")
-if str(web) != web_port:
-    errors.append(f"appDevserverUrl port {web} != WEB_PORT {web_port}")
-if str(api) != api_port:
-    errors.append(f"apiDevserverUrl port {api} != API_PORT {api_port}")
-if str(swa) != swa_port:
-    errors.append(f"config port {swa} != SWA_PORT {swa_port}")
-
-if errors:
-    print("\n".join(errors), file=sys.stderr)
-    sys.exit(1)
-PY
-  then
-    ok "swa-cli.config.json ports agree with ports.env and outputLocation targets net10.0"
-  else
-    fail "swa-cli.config.json ports drifted from ports.env (see errors above)"
-  fi
-elif command -v node >/dev/null 2>&1; then
-  if node -e "
-    const fs = require('fs');
-    const cfg = JSON.parse(fs.readFileSync(process.argv[1], 'utf8'));
-    const app = cfg.configurations.app;
-    const webPort = new URL(app.appDevserverUrl).port;
-    const apiPort = new URL(app.apiDevserverUrl).port;
-    const swaPort = String(app.port);
-    const errors = [];
-    if (app.outputLocation !== 'src/App.Web/bin/Debug/net10.0/wwwroot') errors.push('outputLocation must be src/App.Web/bin/Debug/net10.0/wwwroot');
-    if (webPort !== process.argv[2]) errors.push('web port mismatch: ' + webPort + ' != ' + process.argv[2]);
-    if (apiPort !== process.argv[3]) errors.push('api port mismatch: ' + apiPort + ' != ' + process.argv[3]);
-    if (swaPort !== process.argv[4]) errors.push('swa port mismatch: ' + swaPort + ' != ' + process.argv[4]);
-    if (errors.length) { console.error(errors.join('\n')); process.exit(1); }
-  " "$config_path" "$WEB_PORT" "$API_PORT" "$SWA_PORT"
-  then
-    ok "swa-cli.config.json ports agree with ports.env and outputLocation targets net10.0"
-  else
-    fail "swa-cli.config.json ports drifted from ports.env (see errors above)"
-  fi
-elif command -v jq >/dev/null 2>&1; then
-  web_url="$(jq -r '.configurations.app.appDevserverUrl' "$config_path")"
-  api_url="$(jq -r '.configurations.app.apiDevserverUrl' "$config_path")"
-  cfg_output="$(jq -r '.configurations.app.outputLocation' "$config_path")"
-  cfg_swa_port="$(jq -r '.configurations.app.port' "$config_path")"
-  cfg_web_port="${web_url##*:}"
-  cfg_api_port="${api_url##*:}"
-  if [ "$cfg_web_port" = "$WEB_PORT" ] && [ "$cfg_api_port" = "$API_PORT" ] && [ "$cfg_swa_port" = "$SWA_PORT" ] && [ "$cfg_output" = "src/App.Web/bin/Debug/net10.0/wwwroot" ]; then
-    ok "swa-cli.config.json ports agree with ports.env and outputLocation targets net10.0"
-  else
-    fail "swa-cli.config.json ports drifted from ports.env (web=$cfg_web_port api=$cfg_api_port swa=$cfg_swa_port)"
-  fi
+if node "$SCRIPT_DIR/check-local-port-readers.mjs"; then
+  ok "local port readers agree with effective ports"
 else
-  fail "no JSON parser available (python3, node, or jq) to check swa-cli.config.json drift"
+  fail "local port readers drifted from effective ports (see errors above)"
+fi
+
+if node "$SCRIPT_DIR/test-local-port-readers.mjs"; then
+  ok "local port reader regression scenarios passed in scratch copies"
+else
+  fail "local port reader regression scenarios failed"
 fi
 
 echo ""

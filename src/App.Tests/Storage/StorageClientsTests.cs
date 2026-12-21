@@ -6,7 +6,7 @@ namespace App.Tests.Storage;
 
 public sealed class StorageClientsTests
 {
-    private const string Local = "UseDevelopmentStorage=true";
+    private static readonly string Local = AzuriteConnectionString.Value;
 
     [Fact]
     public void CreateTableClient_DevelopmentStorage_TargetsAzuriteTablePort()
@@ -14,7 +14,7 @@ public sealed class StorageClientsTests
         var client = StorageClients.CreateTableClient(Local, "things");
 
         client.Name.Should().Be("things");
-        client.Uri.Port.Should().Be(10002);
+        client.Uri.Port.Should().Be(AzuriteConnectionString.TablePort);
     }
 
 
