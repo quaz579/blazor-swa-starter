@@ -148,6 +148,12 @@ else
   fail "local port readers drifted from effective ports (see errors above)"
 fi
 
+if node "$SCRIPT_DIR/test-local-port-readers.mjs"; then
+  ok "local port reader regression scenarios passed in scratch copies"
+else
+  fail "local port reader regression scenarios failed"
+fi
+
 echo ""
 echo "== Playwright browsers =="
 

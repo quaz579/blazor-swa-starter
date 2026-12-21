@@ -101,6 +101,11 @@ recorded SWA process with SIGKILL while the stack is running, stops the recorded
 and verifies every tracked file hash and `git status --porcelain` are unchanged. The script
 requires all six 20020-block ports to be free.
 
+`node scripts/test-local-port-readers.mjs` checks the port reader contract in temporary scratch
+copies. It covers the shipped defaults, six ports assigned in `scripts/ports.env`, the same block
+as environment overrides, a hard-coded start-script port, and a changed SWA `outputLocation`.
+`scripts/validate-environment.sh` runs this regression script as part of preflight.
+
 Targets the SWA CLI proxy (`http://localhost:4280` from `scripts/ports.env`, resolved in
 `tests/helpers/ports.ts` — never hardcode a port in a spec), which is what actually routes
 `/api/*` to the Functions host; the Blazor dev server port alone does not. `tests/specs/` covers

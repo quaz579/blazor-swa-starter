@@ -18,9 +18,11 @@ bash scripts/validate-environment.sh
 ```
 
 It checks tool versions, that the solution builds, that the dev ports are free, that the local
-port readers agree with `scripts/ports.env` and environment overrides, and that a Playwright
-Chromium browser is cached — and starts nothing itself. It exits non-zero on the first real
-problem and prints what to run to fix it.
+port readers use the effective values from `scripts/ports.env` and environment overrides, and
+that a Playwright Chromium browser is cached — and starts nothing itself. It also runs
+`scripts/test-local-port-readers.mjs` in temporary scratch copies to cover default ports, a
+file-assigned block, environment overrides, startup-script drift, and the SWA output directory.
+It exits non-zero on a real problem and prints what to run to fix it.
 
 ## Running the stack
 
@@ -53,16 +55,19 @@ Defined once in [`scripts/ports.env`](scripts/ports.env) — never hardcode one 
 | Azurite queue | 10001 |
 | Azurite table | 10002 |
 
-These are the shipped defaults. Start scripts resolve the file and environment overrides into
-the ignored `.azurite/run/local-ports.env` file, then pass the effective ports through each tool's
-command-line options. The Blazor client uses the current origin, so API requests go through the
-SWA proxy. No runtime command rewrites tracked configuration. Environment variables with the same
-names override the file values; pass the same overrides to the start and test commands for a
+These are the shipped defaults. Assign an app-specific block by changing the six values in
+`scripts/ports.env`; environment variables with the same names can override those values. Start
+scripts resolve the effective values into the ignored `.azurite/run/local-ports.env` file, then
+pass them through each tool's command-line options. The Blazor client uses the current origin, so
+API requests go through the SWA proxy. No runtime command rewrites tracked configuration. Pass the
+same environment overrides to the start and test commands when using an environment-assigned
 custom block.
 
-The `.devcontainer/devcontainer.json` forwarding list stays at the shipped defaults because it is
-read when the VM is created, not by the local runtime. It is not part of the local port reader
-check.
+The checker validates the effective inputs, generated ignored config path, start-script arguments,
+and runtime readers; it does not compare fallback literals in tracked SWA or Functions config to
+the selected block. It also checks the SWA `outputLocation`. The
+`.devcontainer/devcontainer.json` forwarding list stays at the shipped defaults because it is read
+when the VM is created, not by the local runtime. It is not part of the local port reader check.
 
 The start scripts enable `TEST_RESET_ENABLED=true` only for the local Functions process and
 wait for `/api/health/ready`. Set `TEST_RESET_ENABLED=false` (or an empty value) to test the

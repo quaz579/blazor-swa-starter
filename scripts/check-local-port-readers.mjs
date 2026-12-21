@@ -13,36 +13,53 @@ function readJson(path) {
   return JSON.parse(readText(path));
 }
 
-function report(path, actual, expected) {
-  if (String(actual) !== String(expected)) {
-    errors.push(`${path}: ${actual} != ${expected}`);
-  }
-}
-
 function requireText(path, expectedText) {
   if (!readText(path).includes(expectedText)) {
     errors.push(`${path}: missing ${expectedText}`);
   }
 }
 
-const portDefaults = Object.fromEntries(
-  readText('scripts/ports.env')
-    .split('\n')
-    .map((line) => line.trim().match(/^([A-Z_]+)=(\d+)$/))
-    .filter(Boolean)
-    .map((match) => [match[1], match[2]]),
-);
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function requireArgument(path, script, flag, value, portName) {
+  const expected = new RegExp(`${escapeRegExp(flag)}\\s+"${escapeRegExp(value)}"`);
+  if (!expected.test(script)) {
+    errors.push(`${path}: ${flag} must use ${value} (${portName}=${ports[portName]})`);
+  }
+
+  const literal = new RegExp(`${escapeRegExp(flag)}\\s+["']?\\d{1,5}(?:["']|\\s|$)`);
+  if (literal.test(script)) {
+    errors.push(`${path}: ${flag} must not hard-code a port`);
+  }
+}
+
+const portKeys = [
+  'SWA_PORT',
+  'WEB_PORT',
+  'API_PORT',
+  'AZURITE_BLOB_PORT',
+  'AZURITE_QUEUE_PORT',
+  'AZURITE_TABLE_PORT',
+];
+
+requireText('scripts/local-ports.mjs', "resolve(fileURLToPath(new URL('..', import.meta.url)))");
+requireText('scripts/local-ports.mjs', "resolve(root, 'scripts/ports.env')");
+requireText('scripts/local-ports.mjs', 'process.env[match[1]] || match[2]');
+for (const key of portKeys) {
+  requireText('scripts/local-ports.mjs', `'${key}'`);
+}
 
 const swaPath = 'swa-cli.config.json';
 const swaApp = readJson(swaPath).configurations.app;
-report(`${swaPath} default appDevserverUrl`, new URL(swaApp.appDevserverUrl).port, portDefaults.WEB_PORT);
-report(`${swaPath} default apiDevserverUrl`, new URL(swaApp.apiDevserverUrl).port, portDefaults.API_PORT);
-report(`${swaPath} default port`, swaApp.port, portDefaults.SWA_PORT);
-
-const hostPath = 'src/App.Api/host.json';
-for (const origin of readJson(hostPath).host.cors.allowedOrigins) {
-  report(`${hostPath} default CORS origin`, new URL(origin).port, portDefaults.WEB_PORT);
+if (swaApp.outputLocation !== 'src/App.Web/bin/Debug/net10.0/wwwroot') {
+  errors.push(`${swaPath} outputLocation: expected src/App.Web/bin/Debug/net10.0/wwwroot`);
 }
+
+// The tracked SWA and Functions defaults are fallbacks. The start scripts pass
+// runtime values explicitly, so their literals must not be compared to ports.env.
+readJson('src/App.Api/host.json');
 
 for (const path of [
   'src/App.Web/wwwroot/appsettings.Development.json',
@@ -54,54 +71,73 @@ for (const path of [
 }
 requireText('src/App.Web/Program.cs', 'builder.Configuration["ApiBaseUrl"] ?? builder.HostEnvironment.BaseAddress');
 
-const azuritePath = 'src/App.Tests/Storage/AzuriteFactAttribute.cs';
-const azuriteSource = readText(azuritePath);
-if (!azuriteSource.includes('LocalPorts.Get("AZURITE_BLOB_PORT", 10000)')) {
-  errors.push(`${azuritePath}: expected AZURITE_BLOB_PORT with a default fallback`);
+const helperPath = 'tests/helpers/ports.ts';
+const helperSource = readText(helperPath);
+requireText(helperPath, "'scripts', 'ports.env'");
+requireText(helperPath, 'process.env[key]');
+requireText(helperPath, "readFileSync(filePath, 'utf-8')");
+const environmentStart = helperSource.indexOf('const environmentValue = process.env[key];');
+const environmentEnd = helperSource.indexOf('const missing =', environmentStart);
+const fileReadStart = helperSource.indexOf('for (const line of raw.split');
+if (fileReadStart < 0 || environmentStart <= fileReadStart || environmentEnd < 0 ||
+    !helperSource.slice(environmentStart, environmentEnd).includes('values[key] = parsed;')) {
+  errors.push(`${helperPath}: environment overrides must replace file values`);
 }
+for (const key of portKeys) {
+  requireText(helperPath, `'${key}'`);
+}
+requireText('tests/playwright.config.ts', "import { ports } from './helpers/ports';");
+requireText('tests/playwright.config.ts', 'http://localhost:${ports.SWA_PORT}');
+requireText('tests/helpers/seed-azurite-fixtures.ts', "import { ports } from './ports';");
+requireText('tests/helpers/seed-azurite-fixtures.ts', 'http://localhost:${ports.SWA_PORT}');
+
+const azuritePath = 'src/App.Tests/Storage/AzuriteFactAttribute.cs';
+requireText(azuritePath, 'LocalPorts.Get("AZURITE_BLOB_PORT",');
 const localPortsPath = 'src/App.Tests/Storage/AzuriteLocalPorts.cs';
 const localPortsSource = readText(localPortsPath);
-for (const [key, fallback] of [
-  ['AZURITE_BLOB_PORT', portDefaults.AZURITE_BLOB_PORT],
-  ['AZURITE_QUEUE_PORT', portDefaults.AZURITE_QUEUE_PORT],
-  ['AZURITE_TABLE_PORT', portDefaults.AZURITE_TABLE_PORT],
-]) {
-  if (!localPortsSource.includes(`Get("${key}", ${fallback})`)) {
-    errors.push(`${localPortsPath}: expected ${key} default ${fallback}`);
-  }
+const environmentRead = localPortsSource.indexOf('Environment.GetEnvironmentVariable(name)');
+const environmentReturn = localPortsSource.indexOf('return environmentPort;');
+const fileFallback = localPortsSource.indexOf('return FileValues.GetValueOrDefault(name, fallback);');
+if (environmentRead < 0 || environmentReturn <= environmentRead || fileFallback <= environmentReturn) {
+  errors.push(`${localPortsPath}: environment override must take precedence over ports.env values`);
 }
-if (!localPortsSource.includes('Environment.GetEnvironmentVariable(name)')) {
-  errors.push(`${localPortsPath}: expected port environment overrides`);
+requireText(localPortsPath, 'if (int.TryParse(environmentValue, out var environmentPort)');
+requireText(localPortsPath, 'File.ReadLines(path)');
+for (const key of ['AZURITE_BLOB_PORT', 'AZURITE_QUEUE_PORT', 'AZURITE_TABLE_PORT']) {
+  requireText(localPortsPath, `Get("${key}",`);
 }
+
+const writerPath = 'scripts/write-local-port-config.mjs';
+requireText(writerPath, "import { readLocalPorts, root } from './local-ports.mjs';");
+requireText(writerPath, 'const ports = readLocalPorts();');
+requireText(writerPath, "resolve(root, '.azurite/run')");
+requireText(writerPath, "resolve(outputDirectory, 'local-ports.env')");
+requireText(writerPath, 'Object.entries(ports)');
+requireText('.gitignore', '/.azurite/run/local-ports.env');
 
 for (const path of ['scripts/start-local.sh', 'scripts/start-e2e.sh']) {
   const script = readText(path);
-  requireText(path, 'write-local-port-config.mjs');
-  requireText(path, '.azurite/run/local-ports.env');
-  for (const [argument, key] of [
-    ['--blobPort "$AZURITE_BLOB_PORT"', 'AZURITE_BLOB_PORT'],
-    ['--queuePort "$AZURITE_QUEUE_PORT"', 'AZURITE_QUEUE_PORT'],
-    ['--tablePort "$AZURITE_TABLE_PORT"', 'AZURITE_TABLE_PORT'],
-    ['--port "$API_PORT"', 'API_PORT'],
-    ['--urls "http://localhost:$WEB_PORT"', 'WEB_PORT'],
-    ['--app-devserver-url "http://localhost:$WEB_PORT"', 'WEB_PORT'],
-    ['--api-devserver-url "http://localhost:$API_PORT"', 'API_PORT'],
-  ]) {
-    if (!script.includes(argument)) {
-      errors.push(`${path}: ${argument} must use ${key}=${ports[key]}`);
-    }
+  const writerCall = 'node "$SCRIPT_DIR/write-local-port-config.mjs"';
+  const generatedConfig = 'source "$REPO_ROOT/.azurite/run/local-ports.env"';
+  const writerIndex = script.indexOf(writerCall);
+  const sourceIndex = script.indexOf(generatedConfig);
+  if (writerIndex < 0 || sourceIndex < 0 || writerIndex >= sourceIndex) {
+    errors.push(`${path}: must generate then source .azurite/run/local-ports.env before starting services`);
   }
-  if (!script.includes('--port "$SWA_PORT"')) {
-    errors.push(`${path}: SWA --port must use SWA_PORT=${ports.SWA_PORT}`);
-  }
-  if (!script.includes('func start --port "$API_PORT" --cors "http://localhost:$WEB_PORT,https://localhost:$WEB_PORT"')) {
-    errors.push(`${path}: Functions port and CORS must use API_PORT=${ports.API_PORT} and WEB_PORT=${ports.WEB_PORT}`);
+
+  requireArgument(path, script, '--blobPort', '$AZURITE_BLOB_PORT', 'AZURITE_BLOB_PORT');
+  requireArgument(path, script, '--queuePort', '$AZURITE_QUEUE_PORT', 'AZURITE_QUEUE_PORT');
+  requireArgument(path, script, '--tablePort', '$AZURITE_TABLE_PORT', 'AZURITE_TABLE_PORT');
+  requireArgument(path, script, '--port', '$API_PORT', 'API_PORT');
+  requireArgument(path, script, '--urls', 'http://localhost:$WEB_PORT', 'WEB_PORT');
+  requireArgument(path, script, '--app-devserver-url', 'http://localhost:$WEB_PORT', 'WEB_PORT');
+  requireArgument(path, script, '--api-devserver-url', 'http://localhost:$API_PORT', 'API_PORT');
+  requireArgument(path, script, '--port', '$SWA_PORT', 'SWA_PORT');
+
+  if (!script.includes('--cors "http://localhost:$WEB_PORT,https://localhost:$WEB_PORT"')) {
+    errors.push(`${path}: Functions CORS must use WEB_PORT=${ports.WEB_PORT}`);
   }
 }
-
-requireText('scripts/write-local-port-config.mjs', "resolve(root, '.azurite/run')");
-requireText('scripts/write-local-port-config.mjs', 'const ports = readLocalPorts();');
-requireText('.gitignore', '/.azurite/run/local-ports.env');
 
 if (errors.length > 0) {
   for (const error of errors) {
