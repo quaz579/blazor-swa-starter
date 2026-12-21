@@ -33,12 +33,10 @@ problem and prints what to run to fix it.
 `start-local.sh` starts Azurite, the Functions host (`func start`), the Blazor dev server
 (`dotnet run`), and the SWA CLI proxy, in that order, waiting for each to actually respond before
 starting the next. It's idempotent — a service already listening on its port is left alone — and
-detaches on success. `stop-local.sh` kills only the PIDs `start-local.sh` recorded (plus each
-one's forked child that ends up holding the actual listening socket), never a blanket
-process-name kill. Logs land in `.azurite/logs/*-local.log`.
+detaches on success. `stop-local.sh` stops only the recorded process IDs and their process groups.
+Logs land in `.azurite/logs/*-local.log`.
 
-For the E2E variant (same stack, `WasmApplicationEnvironmentName=E2E` so the Blazor app loads
-`wwwroot/appsettings.E2E.json` instead of `appsettings.Development.json`), use
+For the E2E variant (same stack, `WasmApplicationEnvironmentName=E2E`), use
 `./scripts/start-e2e.sh` / `./scripts/stop-e2e.sh` — see [`TESTING.md`](TESTING.md) for running
 tests against it.
 
@@ -55,9 +53,16 @@ Defined once in [`scripts/ports.env`](scripts/ports.env) — never hardcode one 
 | Azurite queue | 10001 |
 | Azurite table | 10002 |
 
-These are the shipped defaults. Start scripts regenerate the JSON readers from `ports.env` before
-starting the stack. Environment variables with the same names override the file values; pass the
-same overrides to the start, test, and stop commands for a custom block.
+These are the shipped defaults. Start scripts resolve the file and environment overrides into
+the ignored `.azurite/run/local-ports.env` file, then pass the effective ports through each tool's
+command-line options. The Blazor client uses the current origin, so API requests go through the
+SWA proxy. No runtime command rewrites tracked configuration. Environment variables with the same
+names override the file values; pass the same overrides to the start and test commands for a
+custom block.
+
+The `.devcontainer/devcontainer.json` forwarding list stays at the shipped defaults because it is
+read when the VM is created, not by the local runtime. It is not part of the local port reader
+check.
 
 The start scripts enable `TEST_RESET_ENABLED=true` only for the local Functions process and
 wait for `/api/health/ready`. Set `TEST_RESET_ENABLED=false` (or an empty value) to test the

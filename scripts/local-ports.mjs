@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -36,18 +36,4 @@ export function readLocalPorts() {
   }
 
   return values;
-}
-
-export function writeJson(relativePath, value, indentation = 2) {
-  const path = resolve(root, relativePath);
-  const current = readFileSync(path, 'utf8');
-  if (JSON.stringify(JSON.parse(current)) === JSON.stringify(value)) {
-    return;
-  }
-
-  let content = `${JSON.stringify(value, null, indentation)}\n`;
-  if (relativePath === '.devcontainer/devcontainer.json') {
-    content = content.replace(/\n  "(features|postCreateCommand|customizations|forwardPorts|portsAttributes|remoteEnv)"/g, '\n\n  "$1"');
-  }
-  writeFileSync(path, content);
 }

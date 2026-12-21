@@ -34,6 +34,7 @@ __blobstorage__/
 __queuestorage__/
 __azurite_db*__.json
 .azurite/
+/.azurite/run/local-ports.env
 *.db-wal
 *.db-shm
 

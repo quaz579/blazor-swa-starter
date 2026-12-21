@@ -96,6 +96,11 @@ cd tests && npm ci && npm test        # every spec under tests/specs/
 ./scripts/stop-e2e.sh                 # always pair with start, including on failure
 ```
 
+`./scripts/test-local-port-clean-tree.sh` starts this stack on the 20020 port block, kills the
+recorded SWA process with SIGKILL while the stack is running, stops the recorded process groups,
+and verifies every tracked file hash and `git status --porcelain` are unchanged. The script
+requires all six 20020-block ports to be free.
+
 Targets the SWA CLI proxy (`http://localhost:4280` from `scripts/ports.env`, resolved in
 `tests/helpers/ports.ts` — never hardcode a port in a spec), which is what actually routes
 `/api/*` to the Functions host; the Blazor dev server port alone does not. `tests/specs/` covers

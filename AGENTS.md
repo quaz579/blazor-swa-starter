@@ -89,7 +89,7 @@ roles may touch a subscription or a repo secret, not missing tools — both are 
 | `cd tests && npm ci` | Install Playwright/test dependencies |
 | `cd tests && npx playwright install --with-deps chromium` | Install the Chromium browser Playwright drives |
 | `cd tests && npx playwright test specs/smoke.spec.ts --grep @smoke` | Run only the read-only preview smoke subset |
-| `bash scripts/validate-environment.sh` | Preflight: tool versions, solution build, free ports, `swa-cli.config.json`/`ports.env` drift, Playwright browser cache |
+| `bash scripts/validate-environment.sh` | Preflight: tool versions, solution build, free ports, local port-reader consistency, Playwright browser cache |
 | `cd infrastructure/terraform && terraform init / validate / fmt -check -recursive / plan` | Read-only Terraform checks (see `DEPLOY.md` for `apply`) |
 | `scripts/generate-agent-views.sh` / `scripts/generate-agent-views.sh --check` | Regenerate `.claude/agents/*.md` from `agents/*.md`, or verify the generated view is up to date |
 
@@ -272,8 +272,11 @@ Three tiers, in order, each cheaper to run than the next:
 
 ## Ports: single source of truth
 
-`scripts/ports.env` is the *only* place default port numbers are written. Every shell script
-sources it; `tests/helpers/ports.ts` parses it for Playwright. The local start scripts generate
-the JSON reader values from the file before use, and the same environment variable names override
-the file values. `scripts/validate-environment.sh` checks the effective ports against each reader,
-failing loudly on drift.
+`scripts/ports.env` is the *only* place default port numbers are written. The local start scripts
+read it through `scripts/local-ports.mjs`, resolve environment overrides into ignored
+`.azurite/run/local-ports.env`, then pass the effective ports through tool options.
+`tests/helpers/ports.ts` parses the source file and applies the same overrides. The Blazor client
+uses the same-origin SWA proxy base; the remote devcontainer forwarding list stays at defaults
+because the VM reads it during creation.
+`scripts/check-local-port-readers.mjs` checks runtime flags and defaults, and
+`scripts/validate-environment.sh` runs that check without writing generated configuration.
