@@ -14,7 +14,7 @@ namespace App.Tests.Storage;
 /// </summary>
 public sealed class BlobJsonStoreAzuriteTests : IAsyncLifetime
 {
-    private const string ConnectionString = "UseDevelopmentStorage=true";
+    private static readonly string ConnectionString = AzuriteConnectionString.Value;
 
     private readonly BlobJsonStore<Item> _store = new(
         ConnectionString,

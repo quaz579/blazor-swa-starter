@@ -4,7 +4,7 @@ namespace App.Tests.Storage;
 
 /// <summary>
 /// A <see cref="FactAttribute"/> that skips (rather than fails) when Azurite is not reachable
-/// on <c>127.0.0.1:10000</c> — CI starts Azurite before running the suite, a bare local
+/// on the configured Azurite blob port — CI starts Azurite before running the suite, a bare local
 /// <c>dotnet test</c> may not.
 /// </summary>
 public sealed class AzuriteFactAttribute : FactAttribute
@@ -13,7 +13,7 @@ public sealed class AzuriteFactAttribute : FactAttribute
     {
         if (!IsAzuriteReachable())
         {
-            Skip = "Azurite is not reachable on 127.0.0.1:10000 (start it with `npx azurite`) — skipping.";
+            Skip = $"Azurite is not reachable on 127.0.0.1:{LocalPorts.Get("AZURITE_BLOB_PORT", 10000)} (start it with `npx azurite`) — skipping.";
         }
     }
 
@@ -22,7 +22,7 @@ public sealed class AzuriteFactAttribute : FactAttribute
         try
         {
             using var client = new TcpClient();
-            client.Connect(System.Net.IPAddress.Loopback, 10000);
+            client.Connect(System.Net.IPAddress.Loopback, LocalPorts.Get("AZURITE_BLOB_PORT", 10000));
             return true;
         }
         catch

@@ -17,11 +17,11 @@ dotnet test BlazorSwaStarter.sln -c Release
 
 Runs all three .NET tiers together (bUnit tests build on the xunit runner). The integration
 tier's tests are attributed `[AzuriteFact]` (`src/App.Tests/Storage/AzuriteFactAttribute.cs`), a
-custom `FactAttribute` that probes `127.0.0.1:10000` and **skips — not fails —** when nothing is
-listening there, so a bare `dotnet test` with no emulator running reports those tests as
-skipped rather than failed. Start a standalone Azurite first
-(`npx azurite@^3.37.0 --location <dir> --blobPort 10000 --queuePort 10001 --tablePort 10002`) to
-have that tier actually execute.
+custom `FactAttribute` that probes the configured Azurite blob port and **skips — not fails —**
+when nothing is listening there, so a bare `dotnet test` with no emulator running reports those
+tests as skipped rather than failed. Start a standalone Azurite first
+(`npx azurite@^3.37.0 --location <dir> --blobPort 10000 --queuePort 10001 --tablePort 10002` for
+the shipped default block) to have that tier actually execute.
 
 Run `node --test scripts/demo-item-cleanup.test.mjs` for the scheduled demo cleanup script tests; see [`DEPLOY.md`](DEPLOY.md#demo-item-cleanup) for its public API and repository variables.
 

@@ -51,7 +51,7 @@ public sealed class FieldEncryptionAzuriteTests : IDisposable
         var plaintext = "Sensitive Unicode value: 雪🌨️";
         var purpose = "item.secretField";
         var store = new BlobJsonStore<Item>(
-            "UseDevelopmentStorage=true",
+            AzuriteConnectionString.Value,
             new BlobJsonStoreOptions<Item> { Prefix = prefix },
             NullLogger<BlobJsonStore<Item>>.Instance);
 
@@ -69,7 +69,7 @@ public sealed class FieldEncryptionAzuriteTests : IDisposable
             retrieved.Should().NotBeNull();
             protector.Unprotect(retrieved!.Description!, purpose).Should().Be(plaintext);
 
-            var blob = new BlobServiceClient("UseDevelopmentStorage=true")
+            var blob = new BlobServiceClient(AzuriteConnectionString.Value)
                 .GetBlobContainerClient("app-data")
                 .GetBlobClient($"{prefix}/{key}.json");
             var content = await blob.DownloadContentAsync();

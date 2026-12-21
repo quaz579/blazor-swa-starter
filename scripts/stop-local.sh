@@ -4,8 +4,20 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+port_override_swa="${SWA_PORT-}"
+port_override_web="${WEB_PORT-}"
+port_override_api="${API_PORT-}"
+port_override_azurite_blob="${AZURITE_BLOB_PORT-}"
+port_override_azurite_queue="${AZURITE_QUEUE_PORT-}"
+port_override_azurite_table="${AZURITE_TABLE_PORT-}"
 # shellcheck source=./ports.env
 source "$SCRIPT_DIR/ports.env"
+SWA_PORT="${port_override_swa:-$SWA_PORT}"
+WEB_PORT="${port_override_web:-$WEB_PORT}"
+API_PORT="${port_override_api:-$API_PORT}"
+AZURITE_BLOB_PORT="${port_override_azurite_blob:-$AZURITE_BLOB_PORT}"
+AZURITE_QUEUE_PORT="${port_override_azurite_queue:-$AZURITE_QUEUE_PORT}"
+AZURITE_TABLE_PORT="${port_override_azurite_table:-$AZURITE_TABLE_PORT}"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 PIDS_FILE="$REPO_ROOT/.azurite/run/local.pids"
 

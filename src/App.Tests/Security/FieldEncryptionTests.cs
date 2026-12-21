@@ -157,7 +157,7 @@ public sealed class FieldEncryptionTests : IDisposable
     {
         Environment.SetEnvironmentVariable(
             "AZURE_STORAGE_CONNECTION_STRING",
-            "DefaultEndpointsProtocol=http;AccountName=localtest;AccountKey=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=;BlobEndpoint=http://127.0.0.1:10000/localtest;");
+            $"DefaultEndpointsProtocol=http;AccountName=localtest;AccountKey=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=;BlobEndpoint=http://127.0.0.1:{AzuriteConnectionString.BlobPort}/localtest;");
 
         using var provider = BuildProvider(new ConfigurationBuilder().Build());
 

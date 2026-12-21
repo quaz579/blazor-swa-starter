@@ -1,13 +1,25 @@
 #!/usr/bin/env bash
 # End-to-end preflight: verifies required tools/versions, that the solution
-# builds, that the dev ports are free, that swa-cli.config.json agrees with
-# ports.env, and that Playwright browsers are installed. Starts no services
+# builds, that the dev ports are free, that local port readers agree with the
+# effective port values, and that Playwright browsers are installed. Starts no services
 # and leaves the machine exactly as it found it.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+port_override_swa="${SWA_PORT-}"
+port_override_web="${WEB_PORT-}"
+port_override_api="${API_PORT-}"
+port_override_azurite_blob="${AZURITE_BLOB_PORT-}"
+port_override_azurite_queue="${AZURITE_QUEUE_PORT-}"
+port_override_azurite_table="${AZURITE_TABLE_PORT-}"
 # shellcheck source=./ports.env
 source "$SCRIPT_DIR/ports.env"
+SWA_PORT="${port_override_swa:-$SWA_PORT}"
+WEB_PORT="${port_override_web:-$WEB_PORT}"
+API_PORT="${port_override_api:-$API_PORT}"
+AZURITE_BLOB_PORT="${port_override_azurite_blob:-$AZURITE_BLOB_PORT}"
+AZURITE_QUEUE_PORT="${port_override_azurite_queue:-$AZURITE_QUEUE_PORT}"
+AZURITE_TABLE_PORT="${port_override_azurite_table:-$AZURITE_TABLE_PORT}"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 FAILURES=0
@@ -199,6 +211,15 @@ elif command -v jq >/dev/null 2>&1; then
   fi
 else
   fail "no JSON parser available (python3, node, or jq) to check swa-cli.config.json drift"
+fi
+
+echo ""
+echo "== Local port readers =="
+
+if node "$SCRIPT_DIR/check-local-port-readers.mjs"; then
+  ok "local port readers agree with effective ports"
+else
+  fail "local port readers drifted from effective ports (see errors above)"
 fi
 
 echo ""

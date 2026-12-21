@@ -18,8 +18,8 @@ public sealed class SeedAzuriteTests
     public async Task Reset_StrayBusinessData_ClearsOnlyRegisteredStoresAndMatchesManifest()
     {
         var suffix = Guid.NewGuid().ToString("n");
-        var tables = new TableServiceClient(StorageConnection.ResolveConnectionString());
-        var blobs = new BlobServiceClient(StorageConnection.ResolveConnectionString());
+        var tables = new TableServiceClient(AzuriteConnectionString.Value);
+        var blobs = new BlobServiceClient(AzuriteConnectionString.Value);
         var business = tables.GetTableClient("seed" + suffix);
         var container = blobs.GetBlobContainerClient("seed-" + suffix);
         var host = blobs.GetBlobContainerClient("azure-webjobs-seed-" + suffix);
@@ -62,7 +62,8 @@ public sealed class SeedAzuriteTests
     [AzuriteFact]
     public async Task Reset_ItemsSample_MatchesExactManifestAndFixedRowsOnRepeat()
     {
-        var container = new BlobServiceClient(StorageConnection.ResolveConnectionString()).GetBlobContainerClient("app-data");
+        var blobs = new BlobServiceClient(AzuriteConnectionString.Value);
+        var container = blobs.GetBlobContainerClient("app-data");
         var store = new BlobJsonStore<Item>(container, new BlobJsonStoreOptions<Item> { Prefix = "items" }, NullLogger<BlobJsonStore<Item>>.Instance);
         using var service = new SeedService(new ItemsSeedData(store), [new BlobSeedStore(container)], NullLogger<SeedService>.Instance);
         await store.PutAsync("stray", new Item { Id = "stray", Name = "stray" });
@@ -86,7 +87,13 @@ public sealed class SeedAzuriteTests
         var suffix = Guid.NewGuid().ToString("n");
         var table = "seed" + suffix;
         var container = "seed-" + suffix;
-        using var service = new SeedService(new EmptySeedData(), [new TableSeedStore(table), new BlobSeedStore(container)], NullLogger<SeedService>.Instance);
+        var connectionString = AzuriteConnectionString.Value;
+        var tables = new TableServiceClient(connectionString);
+        var blobs = new BlobServiceClient(connectionString);
+        using var service = new SeedService(new EmptySeedData(), [
+            new TableSeedStore(tables.GetTableClient(table)),
+            new BlobSeedStore(blobs.GetBlobContainerClient(container))
+        ], NullLogger<SeedService>.Instance);
         var result = (await service.ResetAsync(default))!;
         result.SeedVersion.Should().Be("0");
         result.Tables.Should().BeEquivalentTo(new Dictionary<string, int> { [table] = 0 });

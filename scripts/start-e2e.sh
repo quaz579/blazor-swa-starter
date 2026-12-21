@@ -8,15 +8,29 @@ set -euo pipefail
 set -m
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+port_override_swa="${SWA_PORT-}"
+port_override_web="${WEB_PORT-}"
+port_override_api="${API_PORT-}"
+port_override_azurite_blob="${AZURITE_BLOB_PORT-}"
+port_override_azurite_queue="${AZURITE_QUEUE_PORT-}"
+port_override_azurite_table="${AZURITE_TABLE_PORT-}"
 # shellcheck source=./ports.env
 source "$SCRIPT_DIR/ports.env"
+SWA_PORT="${port_override_swa:-$SWA_PORT}"
+WEB_PORT="${port_override_web:-$WEB_PORT}"
+API_PORT="${port_override_api:-$API_PORT}"
+AZURITE_BLOB_PORT="${port_override_azurite_blob:-$AZURITE_BLOB_PORT}"
+AZURITE_QUEUE_PORT="${port_override_azurite_queue:-$AZURITE_QUEUE_PORT}"
+AZURITE_TABLE_PORT="${port_override_azurite_table:-$AZURITE_TABLE_PORT}"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+node "$SCRIPT_DIR/write-local-port-config.mjs"
 node "$SCRIPT_DIR/write-version-marker.mjs"
 node "$SCRIPT_DIR/write-local-swa-config.mjs"
 RUN_DIR="$REPO_ROOT/.azurite/run"
 LOG_DIR="$REPO_ROOT/.azurite/logs"
 AZURITE_DATA_DIR="$REPO_ROOT/.azurite/e2e"
 PIDS_FILE="$RUN_DIR/e2e.pids"
+azurite_connection_string="DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:$AZURITE_BLOB_PORT/devstoreaccount1;QueueEndpoint=http://127.0.0.1:$AZURITE_QUEUE_PORT/devstoreaccount1;TableEndpoint=http://127.0.0.1:$AZURITE_TABLE_PORT/devstoreaccount1;"
 
 mkdir -p "$RUN_DIR" "$LOG_DIR" "$AZURITE_DATA_DIR"
 : > "$PIDS_FILE"
@@ -87,7 +101,7 @@ fi
 if [ -n "$(listener_pid "$API_PORT")" ]; then
   echo "Functions API already running on port $API_PORT, leaving it alone"
 else
-  (cd "$REPO_ROOT/src/App.Api" && TEST_RESET_ENABLED="${TEST_RESET_ENABLED-true}" exec func start --port "$API_PORT") > "$LOG_DIR/func-e2e.log" 2>&1 &
+  (cd "$REPO_ROOT/src/App.Api" && TEST_RESET_ENABLED="${TEST_RESET_ENABLED-true}" AZURE_STORAGE_CONNECTION_STRING="$azurite_connection_string" AzureWebJobsStorage="$azurite_connection_string" exec func start --port "$API_PORT") > "$LOG_DIR/func-e2e.log" 2>&1 &
   func_pid=$!
   record_pid "func" "$func_pid" "$API_PORT"
   wait_for "Functions API" 60 "$LOG_DIR/func-e2e.log" http_ok "http://localhost:$API_PORT/api/health/ready"

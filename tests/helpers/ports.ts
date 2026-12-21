@@ -46,6 +46,19 @@ function parsePortsEnv(filePath: string): Ports {
     }
   }
 
+  for (const key of REQUIRED_KEYS) {
+    const environmentValue = process.env[key];
+    if (environmentValue === undefined || environmentValue === '') {
+      continue;
+    }
+    const parsed = Number(environmentValue);
+    if (Number.isInteger(parsed) && parsed > 0 && parsed <= 65535) {
+      values[key] = parsed;
+    } else {
+      throw new Error(`${key} must be a valid port number`);
+    }
+  }
+
   const missing = REQUIRED_KEYS.filter((key) => values[key] === undefined);
   if (missing.length > 0) {
     throw new Error(

@@ -272,9 +272,8 @@ Three tiers, in order, each cheaper to run than the next:
 
 ## Ports: single source of truth
 
-`scripts/ports.env` is the *only* place port numbers are written. Every shell script sources it;
-`tests/helpers/ports.ts` parses it for Playwright. `swa-cli.config.json` is static JSON and
-cannot read environment variables, so it deliberately duplicates the same port values — and
-`scripts/validate-environment.sh` asserts the two agree, failing loudly on drift. That check is
-the reason the duplication is acceptable: never hand-edit one without the other, and never
-hardcode a port anywhere else.
+`scripts/ports.env` is the *only* place default port numbers are written. Every shell script
+sources it; `tests/helpers/ports.ts` parses it for Playwright. The local start scripts generate
+the JSON reader values from the file before use, and the same environment variable names override
+the file values. `scripts/validate-environment.sh` checks the effective ports against each reader,
+failing loudly on drift.

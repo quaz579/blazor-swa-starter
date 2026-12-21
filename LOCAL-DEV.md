@@ -17,10 +17,10 @@ Check all of this at once:
 bash scripts/validate-environment.sh
 ```
 
-It checks tool versions, that the solution builds, that the dev ports are free, that
-`swa-cli.config.json` agrees with `scripts/ports.env`, and that a Playwright Chromium browser is
-cached — and starts nothing itself. It exits non-zero on the first real problem and prints what
-to run to fix it.
+It checks tool versions, that the solution builds, that the dev ports are free, that the local
+port readers agree with `scripts/ports.env` and environment overrides, and that a Playwright
+Chromium browser is cached — and starts nothing itself. It exits non-zero on the first real
+problem and prints what to run to fix it.
 
 ## Running the stack
 
@@ -55,8 +55,9 @@ Defined once in [`scripts/ports.env`](scripts/ports.env) — never hardcode one 
 | Azurite queue | 10001 |
 | Azurite table | 10002 |
 
-`swa-cli.config.json` is static JSON and can't source `ports.env`, so it duplicates the same
-numbers; `scripts/validate-environment.sh` asserts the two agree.
+These are the shipped defaults. Start scripts regenerate the JSON readers from `ports.env` before
+starting the stack. Environment variables with the same names override the file values; pass the
+same overrides to the start, test, and stop commands for a custom block.
 
 The start scripts enable `TEST_RESET_ENABLED=true` only for the local Functions process and
 wait for `/api/health/ready`. Set `TEST_RESET_ENABLED=false` (or an empty value) to test the
