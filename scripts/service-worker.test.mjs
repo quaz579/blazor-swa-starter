@@ -8,7 +8,7 @@ import vm from 'node:vm';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = path => readFileSync(resolve(root, path), 'utf8');
 
-function createWorker({ assets = [], cacheNames = ['offline-cache-test'], fireTimeouts = false, fetchImpl } = {}) {
+function createWorker({ assets = [], cacheNames = ['offline-cache-test'], fetchImpl } = {}) {
   const origin = 'https://app.test';
   const listeners = {};
   const cacheData = new Map(cacheNames.map(name => [name, new Map()]));
@@ -24,6 +24,13 @@ function createWorker({ assets = [], cacheNames = ['offline-cache-test'], fireTi
     timeoutDelays: [],
   };
   let nextTimerId = 0;
+  const timers = new Map();
+  state.fireTimeouts = () => {
+    for (const [id, callback] of timers) {
+      timers.delete(id);
+      callback();
+    }
+  };
   const keyFor = request => new URL(typeof request === 'string' ? request : request.url, `${origin}/`).href;
   const caches = {
     async open(name) {
@@ -54,14 +61,15 @@ function createWorker({ assets = [], cacheNames = ['offline-cache-test'], fireTi
     URL,
     AbortController,
     Request: TestRequest,
+    Response,
     console,
     setTimeout(callback, delay) {
       state.timeoutDelays.push(delay);
       const id = ++nextTimerId;
-      if (fireTimeouts) callback();
+      timers.set(id, callback);
       return id;
     },
-    clearTimeout() {},
+    clearTimeout(id) { timers.delete(id); },
     self: {
       origin,
       assetsManifest: { version: 'test', assets },
@@ -76,7 +84,7 @@ function createWorker({ assets = [], cacheNames = ['offline-cache-test'], fireTi
       if (options?.signal?.aborted) throw new Error('timeout');
       if (fetchImpl) return fetchImpl(request, options, state);
       const url = new URL(request.url ?? request, origin);
-      return { ok: true, body: `network:${url.pathname}` };
+      return new Response(`network:${url.pathname}`);
     },
   });
   vm.runInContext(read('src/App.Web/wwwroot/service-worker.published.js'), context);
@@ -101,66 +109,153 @@ const request = (path, mode = 'cors') => ({ url: `https://app.test${path}`, meth
 
 test('PublishedWorker_NavigationOnline_UsesNetworkResponse', async () => {
   const worker = createWorker();
-  worker.seed('/index.html', { ok: true, body: 'cached index' });
-  assert.deepEqual(await worker.dispatch(request('/account/orders', 'navigate')), { ok: true, body: 'network:/account/orders' });
+  worker.seed('/index.html', new Response('cached index'));
+  assert.equal(await (await worker.dispatch(request('/account/orders', 'navigate'))).text(), 'network:/account/orders');
   assert.equal(worker.state.fetchCalls.length, 1);
   assert.equal(worker.state.fetchCalls[0].options.cache, 'no-cache');
   assert.equal(worker.state.cacheMatches.length, 0);
-  assert.deepEqual(await worker.dispatch(request('/index.html')), { ok: true, body: 'network:/index.html' });
+  assert.equal(await (await worker.dispatch(request('/index.html'))).text(), 'network:/index.html');
 });
 
 test('PublishedWorker_NavigationOffline_FallsBackToCachedIndex', async () => {
   const worker = createWorker({ fetchImpl: async () => { throw new Error('offline'); } });
-  worker.seed('/index.html', { ok: true, body: 'cached index' });
-  assert.deepEqual(await worker.dispatch(request('/account/orders', 'navigate')), { ok: true, body: 'cached index' });
+  worker.seed('/index.html', new Response('cached index'));
+  assert.equal(await (await worker.dispatch(request('/account/orders', 'navigate'))).text(), 'cached index');
   assert.equal(worker.state.cacheMatches[0], 'https://app.test/index.html');
 });
 
 test('PublishedWorker_NavigationTimeout_FallsBackToCachedIndex', async () => {
-  const worker = createWorker({ fireTimeouts: true });
-  worker.seed('/index.html', { ok: true, body: 'cached index' });
-  assert.deepEqual(await worker.dispatch(request('/account/orders', 'navigate')), { ok: true, body: 'cached index' });
+  const worker = createWorker({
+    fetchImpl: async (_, { signal }) => new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('timeout')), { once: true });
+    }),
+  });
+  worker.seed('/index.html', new Response('cached index'));
+  const pending = worker.dispatch(request('/account/orders', 'navigate'));
+  assert.equal(worker.state.fetchCalls.length, 1);
   assert.deepEqual(worker.state.timeoutDelays, [4000]);
+  worker.state.fireTimeouts();
+  assert.equal(await (await pending).text(), 'cached index');
+});
+
+test('PublishedWorker_NavigationOpaqueRedirect_ReturnsNetworkResponseUnchanged', async () => {
+  const redirect = { type: 'opaqueredirect', status: 0, ok: false, body: null };
+  const worker = createWorker({ fetchImpl: async () => redirect });
+  worker.seed('/index.html', new Response('cached index'));
+  assert.equal(await worker.dispatch(request('/account/orders', 'navigate')), redirect);
+  assert.equal(worker.state.cacheMatches.length, 0);
+});
+
+test('PublishedWorker_NavigationNotFound_Returns404InsteadOfCachedIndex', async () => {
+  const worker = createWorker({ fetchImpl: async () => new Response('not found', { status: 404 }) });
+  worker.seed('/index.html', new Response('cached index'));
+  const response = await worker.dispatch(request('/account/orders', 'navigate'));
+  assert.equal(response.status, 404);
+  assert.equal(await response.text(), 'not found');
+});
+
+test('PublishedWorker_NavigationServerError_UsesCacheWhenAvailableAndReturns503Otherwise', async () => {
+  const cached = createWorker({ fetchImpl: async () => new Response('server error', { status: 503 }) });
+  cached.seed('/index.html', new Response('cached index'));
+  const cachedResponse = await cached.dispatch(request('/account/orders', 'navigate'));
+  assert.equal(await cachedResponse.text(), 'cached index');
+
+  const uncached = createWorker({ fetchImpl: async () => new Response('server error', { status: 503 }) });
+  const serverError = await uncached.dispatch(request('/account/orders', 'navigate'));
+  assert.equal(serverError.status, 503);
+  assert.equal(await serverError.text(), 'server error');
+});
+
+test('PublishedWorker_StaticNotFound_Returns404InsteadOfCachedFile', async () => {
+  const worker = createWorker({ fetchImpl: async () => new Response('not found', { status: 404 }) });
+  worker.seed('/css/app.css', new Response('cached stylesheet'));
+  const response = await worker.dispatch(request('/css/app.css'));
+  assert.equal(response.status, 404);
+  assert.equal(await response.text(), 'not found');
+});
+
+for (const [path, mode] of [['/account/orders', 'navigate'], ['/css/app.css', 'cors']]) {
+  test(`PublishedWorker_${path.replaceAll('/', '_')}_StalledBodyFallsBackToCache`, async () => {
+    let bodyReadStarted;
+    const readingStarted = new Promise(resolve => { bodyReadStarted = resolve; });
+    const worker = createWorker({
+      fetchImpl: async (_, { signal }) => ({
+        type: 'basic',
+        status: 200,
+        statusText: 'OK',
+        headers: { 'Content-Type': 'text/html' },
+        body: {},
+        arrayBuffer() {
+          bodyReadStarted();
+          return new Promise((resolve, reject) => {
+            signal.addEventListener('abort', () => reject(new Error('timeout')), { once: true });
+          });
+        },
+      }),
+    });
+    const key = mode === 'navigate' ? '/index.html' : path;
+    worker.seed(key, new Response(`cached ${path}`));
+    const pending = worker.dispatch(request(path, mode));
+    assert.equal(worker.state.fetchCalls.length, 1);
+    await readingStarted;
+    worker.state.fireTimeouts();
+    assert.equal(await (await pending).text(), `cached ${path}`);
+  });
+}
+
+test('PublishedWorker_NetworkFirstResponse_StreamsCompleteBodyAndPreservesMetadata', async () => {
+  const worker = createWorker({
+    fetchImpl: async () => new Response('fresh stylesheet', {
+      status: 200,
+      statusText: 'Fine',
+      headers: { 'Content-Type': 'text/css; charset=utf-8' },
+    }),
+  });
+  const response = await worker.dispatch(request('/css/app.css'));
+  assert.equal(response.status, 200);
+  assert.equal(response.statusText, 'Fine');
+  assert.equal(response.headers.get('Content-Type'), 'text/css; charset=utf-8');
+  assert.equal(await response.text(), 'fresh stylesheet');
 });
 
 test('PublishedWorker_FingerprintedFrameworkAsset_UsesCacheBeforeNetwork', async () => {
   const worker = createWorker();
-  worker.seed('/_framework/X.abc123defg.wasm', { ok: true, body: 'cached wasm' });
-  assert.deepEqual(await worker.dispatch(request('/_framework/X.abc123defg.wasm')), { ok: true, body: 'cached wasm' });
+  worker.seed('/_framework/X.abc123defg.wasm', new Response('cached wasm'));
+  assert.equal(await (await worker.dispatch(request('/_framework/X.abc123defg.wasm'))).text(), 'cached wasm');
   assert.equal(worker.state.fetchCalls.length, 0);
 });
 
 for (const path of ['/css/app.css', '/_framework/blazor.webassembly.js', '/_framework/dotnet.js']) {
   test(`PublishedWorker_${path.replaceAll('/', '_')}_UsesNetworkThenCachedFallback`, async () => {
     const online = createWorker();
-    online.seed(path, { ok: true, body: 'cached response' });
-    assert.deepEqual(await online.dispatch(request(path)), { ok: true, body: `network:${path}` });
+    online.seed(path, new Response('cached response'));
+    assert.equal(await (await online.dispatch(request(path))).text(), `network:${path}`);
     assert.equal(online.state.fetchCalls.length, 1);
     assert.equal(online.state.fetchCalls[0].options.cache, 'no-cache');
     assert.equal(online.state.cacheMatches.length, 0);
 
     const offline = createWorker({ fetchImpl: async () => { throw new Error('offline'); } });
-    offline.seed(path, { ok: true, body: 'cached response' });
-    assert.deepEqual(await offline.dispatch(request(path)), { ok: true, body: 'cached response' });
+    offline.seed(path, new Response('cached response'));
+    assert.equal(await (await offline.dispatch(request(path))).text(), 'cached response');
     assert.equal(offline.state.cacheMatches[0], `https://app.test${path}`);
   });
 }
 
 test('PublishedWorker_ApiRequestOffline_NeverReadsCachedResponse', async () => {
   const worker = createWorker({ fetchImpl: async () => { throw new Error('offline'); } });
-  worker.seed('/api/x', { ok: true, body: 'cached api response' });
+  worker.seed('/api/x', new Response('cached api response'));
   await assert.rejects(worker.dispatch(request('/api/x')), /offline/);
   assert.equal(worker.state.cacheMatches.length, 0);
 });
 
 test('PublishedWorker_VersionRequest_UsesNetworkOnlyAndRejectsOffline', async () => {
   const online = createWorker();
-  assert.deepEqual(await online.dispatch(request('/version.json')), { ok: true, body: 'network:/version.json' });
+  assert.equal(await (await online.dispatch(request('/version.json'))).text(), 'network:/version.json');
   assert.equal(online.state.fetchCalls[0].options.cache, 'no-store');
   assert.equal(online.state.cacheOpens.length, 0);
 
   const offline = createWorker({ fetchImpl: async () => { throw new Error('offline'); } });
-  offline.seed('/version.json', { ok: true, body: 'cached version' });
+  offline.seed('/version.json', new Response('cached version'));
   await assert.rejects(offline.dispatch(request('/version.json')), /offline/);
   assert.equal(offline.state.cacheMatches.length, 0);
 });

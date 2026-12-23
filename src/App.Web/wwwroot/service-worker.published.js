@@ -49,32 +49,41 @@ async function fetchWithTimeout(request) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), networkTimeoutMs);
     try {
-        return await fetch(request, { signal: controller.signal, cache: 'no-cache' });
+        const response = await fetch(request, { signal: controller.signal, cache: 'no-cache' });
+        if (response.type === 'opaqueredirect' || !response.body) {
+            return response;
+        }
+        const body = await response.arrayBuffer();
+        return new Response(body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: response.headers
+        });
     } finally {
         clearTimeout(timer);
     }
 }
 
 async function networkFirst(request, cacheKey) {
-    let response = null;
-    let failure = null;
+    let response;
     try {
         response = await fetchWithTimeout(request);
-        if (response.ok) {
-            return response;
-        }
     } catch (error) {
-        failure = error;
+        const cache = await caches.open(cacheName);
+        const cachedResponse = await cache.match(cacheKey);
+        if (cachedResponse) {
+            return cachedResponse;
+        }
+        throw error;
     }
-    const cache = await caches.open(cacheName);
-    const cachedResponse = await cache.match(cacheKey);
-    if (cachedResponse) {
-        return cachedResponse;
+    if (response.status >= 500 && response.status < 600) {
+        const cache = await caches.open(cacheName);
+        const cachedResponse = await cache.match(cacheKey);
+        if (cachedResponse) {
+            return cachedResponse;
+        }
     }
-    if (response) {
-        return response;
-    }
-    throw failure;
+    return response;
 }
 
 async function onFetch(event) {
