@@ -23,6 +23,7 @@ const baseUrl = new URL(base, self.origin);
 const manifestUrlList = self.assetsManifest.assets.map(asset => new URL(asset.url, baseUrl).href);
 const networkFirstPaths = ['/index.html', '/_framework/blazor.webassembly.js', '/_framework/dotnet.js', '/service-worker-assets.js'];
 const networkTimeoutMs = 4000;
+const nullBodyStatuses = new Set([101, 103, 204, 205, 304]);
 
 async function onInstall() {
     console.info('Service worker: Install');
@@ -50,15 +51,11 @@ async function fetchWithTimeout(request) {
     const timer = setTimeout(() => controller.abort(), networkTimeoutMs);
     try {
         const response = await fetch(request, { signal: controller.signal, cache: 'no-cache' });
-        if (response.type === 'opaqueredirect' || !response.body) {
+        if (response.type === 'opaqueredirect' || nullBodyStatuses.has(response.status) || response.body === null) {
             return response;
         }
-        const body = await response.arrayBuffer();
-        return new Response(body, {
-            status: response.status,
-            statusText: response.statusText,
-            headers: response.headers
-        });
+        await response.clone().arrayBuffer();
+        return response;
     } finally {
         clearTimeout(timer);
     }

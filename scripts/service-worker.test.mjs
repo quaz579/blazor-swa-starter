@@ -174,10 +174,50 @@ test('PublishedWorker_StaticNotFound_Returns404InsteadOfCachedFile', async () =>
   assert.equal(await response.text(), 'not found');
 });
 
+for (const status of [204, 205, 304]) {
+  test(`PublishedWorker_NullBodyStatus${status}_ReturnsNetworkResponseUnchanged`, async () => {
+    const response = {
+      status,
+      body: new ReadableStream({ start(controller) { controller.close(); } }),
+    };
+    const worker = createWorker({ fetchImpl: async () => response });
+    worker.seed('/css/app.css', new Response('cached stylesheet'));
+
+    assert.equal(await worker.dispatch(request('/css/app.css')), response);
+    assert.equal(worker.state.cacheMatches.length, 0);
+  });
+}
+
+test('PublishedWorker_RedirectedStaticResponse_ReturnsOriginalResponseWithFinalUrl', async () => {
+  const response = {
+    type: 'basic',
+    status: 200,
+    statusText: 'OK',
+    headers: new Headers({ 'Content-Type': 'text/css' }),
+    body: {},
+    redirected: true,
+    url: 'https://app.test/target/style.css',
+    clone() { return new Response('body { background: url(image.png); }'); },
+  };
+  const worker = createWorker({ fetchImpl: async () => response });
+
+  const result = await worker.dispatch(request('/redirect.css'));
+  assert.equal(result, response);
+  assert.equal(result.url, 'https://app.test/target/style.css');
+  assert.equal(result.redirected, true);
+});
+
 for (const [path, mode] of [['/account/orders', 'navigate'], ['/css/app.css', 'cors']]) {
   test(`PublishedWorker_${path.replaceAll('/', '_')}_StalledBodyFallsBackToCache`, async () => {
     let bodyReadStarted;
     const readingStarted = new Promise(resolve => { bodyReadStarted = resolve; });
+    let cloneCalls = 0;
+    const readBody = ({ signal }) => {
+      bodyReadStarted();
+      return new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new Error('timeout')), { once: true });
+      });
+    };
     const worker = createWorker({
       fetchImpl: async (_, { signal }) => ({
         type: 'basic',
@@ -185,11 +225,10 @@ for (const [path, mode] of [['/account/orders', 'navigate'], ['/css/app.css', 'c
         statusText: 'OK',
         headers: { 'Content-Type': 'text/html' },
         body: {},
-        arrayBuffer() {
-          bodyReadStarted();
-          return new Promise((resolve, reject) => {
-            signal.addEventListener('abort', () => reject(new Error('timeout')), { once: true });
-          });
+        arrayBuffer() { return readBody({ signal }); },
+        clone() {
+          cloneCalls++;
+          return { arrayBuffer() { return readBody({ signal }); } };
         },
       }),
     });
@@ -200,6 +239,7 @@ for (const [path, mode] of [['/account/orders', 'navigate'], ['/css/app.css', 'c
     await readingStarted;
     worker.state.fireTimeouts();
     assert.equal(await (await pending).text(), `cached ${path}`);
+    assert.equal(cloneCalls, 1);
   });
 }
 
