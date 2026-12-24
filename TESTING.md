@@ -155,8 +155,6 @@ content type, all five marker fields, `Cache-Control: no-store`, and a SHA match
 HTML's `app-version` meta. This check runs in the existing preview smoke selection and in
 both local auth modes. The xunit `VersionMarkerTests` runs Node's script regressions covering
 CI/local metadata, missing/empty starter tags, unchanged source HTML, auth enablement preserving
-the anonymous route/fallback exclusion, and published service-worker behavior for network-first
-navigations/static files, offline fallback, framework caching, lifecycle updates, and network-only
-API/version requests.
+the anonymous route/fallback exclusion, and service-worker network-only behavior online/offline.
 
 First run on a machine needs the browser once: `cd tests && npx playwright install --with-deps chromium`.
