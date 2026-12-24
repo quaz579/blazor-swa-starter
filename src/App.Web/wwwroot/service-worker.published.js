@@ -23,6 +23,7 @@ const baseUrl = new URL(base, self.origin);
 const manifestUrlList = self.assetsManifest.assets.map(asset => new URL(asset.url, baseUrl).href);
 const networkFirstPaths = ['/index.html', '/_framework/blazor.webassembly.js', '/_framework/dotnet.js', '/service-worker-assets.js'];
 const networkTimeoutMs = 4000;
+const nullBodyStatuses = new Set([101, 103, 204, 205, 304]);
 
 async function onInstall() {
     console.info('Service worker: Install');
@@ -49,32 +50,37 @@ async function fetchWithTimeout(request) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), networkTimeoutMs);
     try {
-        return await fetch(request, { signal: controller.signal, cache: 'no-cache' });
+        const response = await fetch(request, { signal: controller.signal, cache: 'no-cache' });
+        if (response.type === 'opaqueredirect' || nullBodyStatuses.has(response.status) || response.body === null) {
+            return response;
+        }
+        await response.clone().arrayBuffer();
+        return response;
     } finally {
         clearTimeout(timer);
     }
 }
 
 async function networkFirst(request, cacheKey) {
-    let response = null;
-    let failure = null;
+    let response;
     try {
         response = await fetchWithTimeout(request);
-        if (response.ok) {
-            return response;
-        }
     } catch (error) {
-        failure = error;
+        const cache = await caches.open(cacheName);
+        const cachedResponse = await cache.match(cacheKey);
+        if (cachedResponse) {
+            return cachedResponse;
+        }
+        throw error;
     }
-    const cache = await caches.open(cacheName);
-    const cachedResponse = await cache.match(cacheKey);
-    if (cachedResponse) {
-        return cachedResponse;
+    if (response.status >= 500 && response.status < 600) {
+        const cache = await caches.open(cacheName);
+        const cachedResponse = await cache.match(cacheKey);
+        if (cachedResponse) {
+            return cachedResponse;
+        }
     }
-    if (response) {
-        return response;
-    }
-    throw failure;
+    return response;
 }
 
 async function onFetch(event) {

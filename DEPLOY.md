@@ -520,3 +520,8 @@ skips the waiting phase, and claims open clients. It fetches navigations and sta
 network first, with a four-second timeout and cached fallback; fingerprinted framework assets stay
 cache-first. The worker script and asset manifest use no-cache response headers, and API and SWA
 authentication requests are never served from cache. The cached app shell remains available offline.
+An app already controlled by the older worker still serves its cached shell on the first load after
+this change deploys. The new worker installs and takes over; the new build appears on the next normal
+reload. Until the old worker's cached `service-worker-assets.js` expires (up to its 30-second
+max-age), it may not detect the update. The old page may show its “New version available” prompt
+once; no cache clear or hard refresh is needed.
