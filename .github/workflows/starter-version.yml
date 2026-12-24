@@ -21,7 +21,7 @@ jobs:
           node-version: "22"
 
       - name: Test version scripts
-        run: node --test scripts/check-starter-version.test.mjs scripts/write-version-marker.test.mjs
+        run: node --test scripts/check-starter-version.test.mjs scripts/write-version-marker.test.mjs scripts/service-worker.test.mjs
 
       - name: Check starter version
         shell: bash
