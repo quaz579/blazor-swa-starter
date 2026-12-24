@@ -515,5 +515,13 @@ proxy. The template's
 The marker is anonymous, excluded from SPA fallback, and served with `Cache-Control: no-store`.
 Both service workers fetch it from the network without cache access. An already-cached PWA
 index can still contain an older meta tag; compare fresh HTTP responses for `/` and
-`/version.json`, as the smoke check does. An old installed service worker must update before
-it gains the new marker bypass.
+`/version.json`, as the smoke check does. The published worker checks for updates every 60 seconds,
+skips the waiting phase, and claims open clients. It fetches navigations and static files from the
+network first, with a four-second timeout and cached fallback; fingerprinted framework assets stay
+cache-first. The worker script and asset manifest use no-cache response headers, and API and SWA
+authentication requests are never served from cache. The cached app shell remains available offline.
+An app already controlled by the older worker still serves its cached shell on the first load after
+this change deploys. The new worker installs and takes over; the new build appears on the next normal
+reload. Until the old worker's cached `service-worker-assets.js` expires (up to its 30-second
+max-age), it may not detect the update. The old page may show its “New version available” prompt
+once; no cache clear or hard refresh is needed.

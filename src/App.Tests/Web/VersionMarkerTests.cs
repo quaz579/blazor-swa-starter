@@ -19,7 +19,7 @@ public sealed class VersionMarkerTests
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
-                ArgumentList = { "--test", "scripts/write-version-marker.test.mjs" }
+                ArgumentList = { "--test", "scripts/write-version-marker.test.mjs", "scripts/service-worker.test.mjs" }
             }
         };
         process.Start();

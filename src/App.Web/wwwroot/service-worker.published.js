@@ -21,6 +21,9 @@ const offlineAssetsExclude = [
 const base = "/";
 const baseUrl = new URL(base, self.origin);
 const manifestUrlList = self.assetsManifest.assets.map(asset => new URL(asset.url, baseUrl).href);
+const networkFirstPaths = ['/index.html', '/_framework/blazor.webassembly.js', '/_framework/dotnet.js', '/service-worker-assets.js'];
+const networkTimeoutMs = 4000;
+const nullBodyStatuses = new Set([101, 103, 204, 205, 304]);
 
 async function onInstall() {
     console.info('Service worker: Install');
@@ -30,6 +33,7 @@ async function onInstall() {
         .filter(asset => !offlineAssetsExclude.some(pattern => pattern.test(asset.url)))
         .map(asset => new Request(asset.url, { integrity: asset.hash, cache: 'no-cache' }));
     await caches.open(cacheName).then(cache => cache.addAll(assetsRequests));
+    await self.skipWaiting();
 }
 
 async function onActivate() {
@@ -39,43 +43,72 @@ async function onActivate() {
     await Promise.all(cacheKeys
         .filter(key => key.startsWith(cacheNamePrefix) && key !== cacheName)
         .map(key => caches.delete(key)));
+    await self.clients.claim();
+}
+
+async function fetchWithTimeout(request) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), networkTimeoutMs);
+    try {
+        const response = await fetch(request, { signal: controller.signal, cache: 'no-cache' });
+        if (response.type === 'opaqueredirect' || nullBodyStatuses.has(response.status) || response.body === null) {
+            return response;
+        }
+        await response.clone().arrayBuffer();
+        return response;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+async function networkFirst(request, cacheKey) {
+    let response;
+    try {
+        response = await fetchWithTimeout(request);
+    } catch (error) {
+        const cache = await caches.open(cacheName);
+        const cachedResponse = await cache.match(cacheKey);
+        if (cachedResponse) {
+            return cachedResponse;
+        }
+        throw error;
+    }
+    if (response.status >= 500 && response.status < 600) {
+        const cache = await caches.open(cacheName);
+        const cachedResponse = await cache.match(cacheKey);
+        if (cachedResponse) {
+            return cachedResponse;
+        }
+    }
+    return response;
 }
 
 async function onFetch(event) {
-    if (new URL(event.request.url).pathname === "/version.json") {
-        return fetch(event.request, { cache: "no-store" });
+    if (event.request.method !== 'GET') {
+        return fetch(event.request);
     }
-    let cachedResponse = null;
-    if (event.request.method === 'GET') {
-        // Keep API requests out of the offline cache.
-        const url = new URL(event.request.url);
-        if (url.pathname.startsWith('/api/') || url.pathname === '/index.html') {
-            try {
-                return await fetch(event.request);
-            } catch (error) {
-                // API responses must never fall back to cached data.
-                if (!url.pathname.startsWith('/api/')) {
-                    const cache = await caches.open(cacheName);
-                    cachedResponse = await cache.match(event.request);
-                    if (cachedResponse) {
-                        return cachedResponse;
-                    }
-                }
-                throw error;
-            }
-        }
 
-        // For all navigation requests, try to serve index.html from cache,
-        // unless that request is for an offline resource.
-        // If you need some URLs to be server-rendered, edit the following check to exclude those URLs
-        const shouldServeIndexHtml = event.request.mode === 'navigate'
-            && !new URL(event.request.url).pathname.startsWith('/.auth/')
-            && !manifestUrlList.some(url => url === event.request.url);
+    const url = new URL(event.request.url);
+    if (url.origin !== self.origin) {
+        return fetch(event.request);
+    }
+    if (url.pathname === '/version.json') {
+        return fetch(event.request, { cache: 'no-store' });
+    }
+    if (url.pathname === '/api' || url.pathname.startsWith('/api/')
+        || url.pathname === '/.auth' || url.pathname.startsWith('/.auth/')) {
+        return fetch(event.request);
+    }
 
-        const request = shouldServeIndexHtml ? 'index.html' : event.request;
+    const isOfflineResource = manifestUrlList.includes(event.request.url);
+    if (url.pathname === '/index.html' || (event.request.mode === 'navigate' && !isOfflineResource)) {
+        return networkFirst(event.request, 'index.html');
+    }
+    if (url.pathname.startsWith('/_framework/') && !networkFirstPaths.includes(url.pathname)) {
         const cache = await caches.open(cacheName);
-        cachedResponse = await cache.match(request);
+        const cachedResponse = await cache.match(event.request);
+        return cachedResponse || fetch(event.request);
     }
 
-    return cachedResponse || fetch(event.request);
+    return networkFirst(event.request, event.request);
 }

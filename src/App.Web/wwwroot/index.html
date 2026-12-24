@@ -40,24 +40,34 @@
     <script src="_framework/blazor.webassembly.js"></script>
     <script>
         if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('service-worker.js', { scope: './' })
+            const updateServiceWorker = async registration => {
+                try {
+                    await registration.update();
+                } catch (error) {
+                    if (error instanceof DOMException && ['AbortError', 'NetworkError'].includes(error.name)) {
+                        return;
+                    }
+
+                    if (error instanceof DOMException && error.name === 'InvalidStateError') {
+                        try {
+                            if (!(await navigator.serviceWorker.getRegistration(registration.scope))) {
+                                return;
+                            }
+                        } catch {
+                        }
+                    }
+
+                    console.error('Service Worker update failed:', error);
+                }
+            };
+
+            navigator.serviceWorker.register('service-worker.js', { scope: './', updateViaCache: 'none' })
                 .then(registration => {
                     console.log('Service Worker registered with scope:', registration.scope);
 
                     setInterval(() => {
-                        registration.update();
+                        void updateServiceWorker(registration);
                     }, 60000);
-
-                    registration.addEventListener('updatefound', () => {
-                        const newWorker = registration.installing;
-                        newWorker.addEventListener('statechange', () => {
-                            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                                if (confirm('New version available! Reload to update?')) {
-                                    window.location.reload();
-                                }
-                            }
-                        });
-                    });
                 })
                 .catch(error => {
                     console.error('Service Worker registration failed:', error);
